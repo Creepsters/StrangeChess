@@ -679,7 +679,7 @@
       return hit;
     }
       
-    function analyzePGN(raw) {
+        window.analyzePGN = function(raw) {
       const body = raw
         .replace(/^\s*\[[^\]]*\]\s*$/gm, "")
         .replace(/\d+\.(\.\.)?/g, " ");
@@ -712,7 +712,7 @@
     }
 
       
-     function renderBoard() {
+         window.renderBoard = function() {
       const st = states[current];
       if (!st) return;
       const boardEl = document.getElementById("board");
@@ -771,7 +771,7 @@
       });
     }
 
-    function renderMoves() {
+        window.renderMoves = function() {
       const wrap = document.getElementById("moves");
       wrap.innerHTML = "";
       for (let i = 1; i < states.length; i += 2) {
