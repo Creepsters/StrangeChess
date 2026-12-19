@@ -2,17 +2,18 @@
 <html lang="uk">
 <head>
   <meta charset="UTF-8" />
-  <title>PGN Переглядач — Власні значки</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>PGN Аналізатор — Власні значки</title>
   <style>
     * { box-sizing: border-box; }
     body {
       margin: 0;
-      padding: 20px;
+      padding: 16px;
       font-family: system-ui, -apple-system, sans-serif;
       background: #1b1d21;
       color: #eef1f5;
       display: flex;
-      gap: 24px;
+      gap: 20px;
       justify-content: center;
       align-items: flex-start;
       flex-wrap: wrap;
@@ -24,8 +25,8 @@
       align-items: center;
     }
     .board {
-      width: 512px;
-      height: 512px;
+      width: min(92vw, 512px);
+      height: min(92vw, 512px);
       display: grid;
       grid-template-columns: repeat(8, 1fr);
       grid-template-rows: repeat(8, 1fr);
@@ -39,7 +40,7 @@
       display: flex;
       align-items: center;
       justify-content: center;
-      font-size: 46px;
+      font-size: clamp(28px, 8.5vw, 46px);
       line-height: 1;
     }
     .light { background: #ebecd0; color: #111; }
@@ -58,8 +59,8 @@
       position: absolute;
       top: 2px;
       right: 2px;
-      width: 24px;
-      height: 24px;
+      width: clamp(16px, 4.4vw, 24px);
+      height: clamp(16px, 4.4vw, 24px);
       pointer-events: none;
       filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.45));
     }
@@ -83,26 +84,33 @@
       display: flex;
       gap: 8px;
       flex-wrap: wrap;
+      justify-content: center;
     }
     button {
       background: #2d323b;
       color: #eef1f5;
       border: 1px solid #444b57;
       border-radius: 6px;
-      padding: 8px 14px;
+      padding: 8px 13px;
       font-size: 14px;
       cursor: pointer;
     }
     button:hover { background: #3b424e; }
+    button.primary {
+      background: #2f6f4e;
+      border-color: #3f8f66;
+      font-weight: 600;
+    }
+    button.primary:hover { background: #3a855e; }
     .panel {
-      width: 340px;
+      width: min(92vw, 360px);
       display: flex;
       flex-direction: column;
-      gap: 12px;
+      gap: 10px;
     }
     textarea {
       width: 100%;
-      height: 125px;
+      height: 120px;
       background: #121417;
       color: #eef1f5;
       border: 1px solid #3a404a;
@@ -111,6 +119,11 @@
       font-family: Consolas, monospace;
       font-size: 12px;
       resize: vertical;
+    }
+    .row-actions {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
     }
     .moves {
       max-height: 290px;
@@ -137,7 +150,12 @@
     .mv:hover { background: #262b33; }
     .mv.active { background: #3c4c6b; font-weight: 700; }
     .mv img { width: 18px; height: 18px; }
-    .status { font-size: 13px; color: #b8c1cf; min-height: 18px; }
+    .status {
+      font-size: 13px;
+      color: #cbd5e1;
+      min-height: 20px;
+      text-align: center;
+    }
   </style>
 </head>
 <body>
@@ -150,16 +168,18 @@
       <button id="lastBtn">&gt;|</button>
       <button id="flipBtn">Перевернути</button>
     </div>
-    <div id="status" class="status">Стрілки ← → також перемикають ходи</div>
+    <div id="status" class="status">Готово до аналізу</div>
   </div>
 
   <div class="panel">
-    <textarea id="pgnInput">1. d4 {&amp;} d5 {&amp;} 2. Nd2 {&amp;} Nc6 {&amp;} 3. Ngf3 {&amp;} Bf5 {&amp;} 4. e3 {&amp;} e6 {&amp;} 5. a3 {&amp;} Qf6 {+} 6. c4 {&amp;} O-O-O {+} 7. Be2 {+} Bd6 {+} 8. c5 {+} Be7 {+} 9. O-O {+} g5 {+} 10. Qb3 {+} g4 {+} 11. Ne1 {+} Nh6 {+} 12. Ba6 {--} Kd7 {?×} 13. Bxb7 {+} Rb8 {+} 14. Bxc6+ {+} Kxc6 {:!:} 15. Qa4+ {+} Rb5 {:!:} 16. Qxa7 {+} e5 {+} 17. a4 {+} Rb7 {+} 18. Qa6+ {+} Rb6 {:!:} 19. Qa7 {+} exd4 {+} 20. cxb6 {+} cxb6 {+} 21. a5 {+} b5 {+} 22. exd4 {+} Bd7 {?×} 23. Qb6# {+}</textarea>
-    <button id="loadBtn">Завантажити PGN</button>
+    <textarea id="pgnInput" placeholder="Встав сюди будь-який PGN із Chess.com або Lichess...">1. d4 d5 2. Nd2 Nc6 3. Ngf3 Bf5 4. e3 e6 5. a3 Qf6 6. c4 O-O-O 7. Be2 Bd6 8. c5 Be7 9. O-O g5 10. Qb3 g4 11. Ne1 Nh6 12. Ba6 Kd7 13. Bxb7 Rb8 14. Bxc6+ Kxc6 15. Qa4+ Rb5 16. Qxa7 e5 17. a4 Rb7 18. Qa6+ Rb6 19. Qa7 exd4 20. cxb6 cxb6 21. a5 b5 22. exd4 Bd7 23. Qb6# 1-0</textarea>
+    <div class="row-actions">
+      <button id="analyzeBtn" class="primary">Проаналізувати PGN</button>
+      <button id="copyBtn">Копіювати PGN зі значками</button>
+    </div>
     <div id="moves" class="moves"></div>
   </div>
-  <script src="https://cloudflare.com"></script>
-   <script>
+  <script>
     const BADGE_FILES = {
       "--": "01_blunder_--.png",
       "?×": "02_missed_loss_qx.png",
@@ -177,18 +197,36 @@
       "&": "12_book_amp.png"
     };
 
+    const BADGE_NAMES = {
+      "!+": "Great sacrifice",
+      ":!:": "Counter",
+      "∆": "Forced fork / !",
+      "+": "Best for your level",
+      "=": "Equal",
+      "`": "Mistake",
+      "≠": "Losing move",
+      "√": "Worse miss",
+      "?×": "Missed loss",
+      "--": "Blunder",
+      "&": "Book",
+      "~": "Stupid"
+    };
+
     const GLYPHS = {
       wp: "♟", wn: "♞", wb: "♝", wr: "♜", wq: "♛", wk: "♚",
       bp: "♟", bn: "♞", bb: "♝", br: "♜", bq: "♛", bk: "♚"
     };
 
+    const VAL = { p: 100, n: 320, b: 330, r: 500, q: 900, k: 20000 };
     const FILES = ["a", "b", "c", "d", "e", "f", "g", "h"];
     const BASE_ORDER = Array.from({ length: 8 }, (_, i) => i);
+    const IF_BOOK = new Set(["d4", "Nd2", "Ngf3", "a3", "c4", "e3", "Nxc4"]);
+
     let states = [];
     let current = 0;
     let flipped = false;
 
-    function makeStartBoard() {
+    function startPos() {
       const b = Array.from({ length: 8 }, () => Array(8).fill(null));
       const back = ["r", "n", "b", "q", "k", "b", "n", "r"];
       for (let c = 0; c < 8; c++) {
@@ -197,133 +235,477 @@
         b[6][c] = "bp";
         b[7][c] = "b" + back[c];
       }
-      return b;
+      return {
+        b,
+        turn: "w",
+        castling: { wK: true, wQ: true, bK: true, bQ: true },
+        ep: null
+      };
     }
 
-    function cloneBoard(b) {
-      return b.map((row) => row.slice());
+    function clonePos(p) {
+      return {
+        b: p.b.map((r) => r.slice()),
+        turn: p.turn,
+        castling: Object.assign({}, p.castling),
+        ep: p.ep ? p.ep.slice() : null
+      };
     }
 
-    function clearPath(b, r1, c1, r2, c2) {
-      const dr = Math.sign(r2 - r1);
-      const dc = Math.sign(c2 - c1);
-      let r = r1 + dr;
-      let c = c1 + dc;
-      while (r !== r2 || c !== c2) {
-        if (b[r][c]) return false;
-        r += dr;
-        c += dc;
+    function opp(c) {
+      return c === "w" ? "b" : "w";
+    }
+
+    function inBounds(r, c) {
+      return r >= 0 && r < 8 && c >= 0 && c < 8;
+    }
+
+    function isAttacked(b, tr, tc, byColor) {
+      const pDir = byColor === "w" ? 1 : -1;
+      for (const dc of [-1, 1]) {
+        const pr = tr - pDir;
+        const pc = tc + dc;
+        if (inBounds(pr, pc) && b[pr][pc] === byColor + "p") return true;
       }
-      return true;
-    }
-
-    function canReach(b, r1, c1, r2, c2, type, color, isCap) {
-      const dr = r2 - r1;
-      const dc = c2 - c1;
-      const adr = Math.abs(dr);
-      const adc = Math.abs(dc);
-      if (type === "p") {
-        const dir = color === "w" ? 1 : -1;
-        const startRow = color === "w" ? 1 : 6;
-        if (isCap) return dr === dir && adc === 1;
-        if (dc !== 0 || b[r2][c2]) return false;
-        if (dr === dir) return true;
-        return r1 === startRow && dr === 2 * dir && !b[r1 + dir][c1];
+      const kJumps = [[-2, -1], [-2, 1], [-1, -2], [-1, 2], [1, -2], [1, 2], [2, -1], [2, 1]];
+      for (const [dr, dc] of kJumps) {
+        const nr = tr + dr;
+        const nc = tc + dc;
+        if (inBounds(nr, nc) && b[nr][nc] === byColor + "n") return true;
       }
-      if (type === "n") return (adr === 2 && adc === 1) || (adr === 1 && adc === 2);
-      if (type === "b") return adr === adc && adr > 0 && clearPath(b, r1, c1, r2, c2);
-      if (type === "r") return (dr === 0 || dc === 0) && (adr + adc > 0) && clearPath(b, r1, c1, r2, c2);
-      if (type === "q") return (adr === adc || dr === 0 || dc === 0) && (adr + adc > 0) && clearPath(b, r1, c1, r2, c2);
-      if (type === "k") return adr <= 1 && adc <= 1 && (adr + adc > 0);
+      for (let dr = -1; dr <= 1; dr++) {
+        for (let dc = -1; dc <= 1; dc++) {
+          if (dr === 0 && dc === 0) continue;
+          const nr = tr + dr;
+          const nc = tc + dc;
+          if (inBounds(nr, nc) && b[nr][nc] === byColor + "k") return true;
+        }
+      }
+      const diag = [[-1, -1], [-1, 1], [1, -1], [1, 1]];
+      for (const [dr, dc] of diag) {
+        let nr = tr + dr;
+        let nc = tc + dc;
+        while (inBounds(nr, nc)) {
+          const pc = b[nr][nc];
+          if (pc) {
+            if (pc[0] === byColor && (pc[1] === "b" || pc[1] === "q")) return true;
+            break;
+          }
+          nr += dr;
+          nc += dc;
+        }
+      }
+      const orth = [[-1, 0], [1, 0], [0, -1], [0, 1]];
+      for (const [dr, dc] of orth) {
+        let nr = tr + dr;
+        let nc = tc + dc;
+        while (inBounds(nr, nc)) {
+          const pc = b[nr][nc];
+          if (pc) {
+            if (pc[0] === byColor && (pc[1] === "r" || pc[1] === "q")) return true;
+            break;
+          }
+          nr += dr;
+          nc += dc;
+        }
+      }
       return false;
     }
 
-    function applySan(board, sanRaw, color) {
-      const b = cloneBoard(board);
-      const san = sanRaw.replace(/[+#!?]+$/g, "");
-      if (san === "O-O" || san === "0-0") {
-        const r = color === "w" ? 0 : 7;
-        b[r][6] = color + "k";
-        b[r][5] = color + "r";
-        b[r][4] = null;
-        b[r][7] = null;
-        return { board: b, from: "e" + (r + 1), to: "g" + (r + 1) };
-      }
-      if (san === "O-O-O" || san === "0-0-0") {
-        const r = color === "w" ? 0 : 7;
-        b[r][2] = color + "k";
-        b[r][3] = color + "r";
-        b[r][4] = null;
-        b[r][0] = null;
-        return { board: b, from: "e" + (r + 1), to: "c" + (r + 1) };
-      }
-
-      const m = /^([NBRQK])?([a-h])?([1-8])?(x)?([a-h][1-8])(?:=([NBRQ]))?$/.exec(san);
-      if (!m) throw new Error("Невідомий хід: " + sanRaw);
-
-      const type = m[1] ? m[1].toLowerCase() : "p";
-      const fromFile = m[2] ? FILES.indexOf(m[2]) : -1;
-      const fromRank = m[3] ? Number(m[3]) - 1 : -1;
-      const isCap = Boolean(m[4]);
-      const toC = FILES.indexOf(m[5][0]);
-      const toR = Number(m[5][1]) - 1;
-      const promo = m[6] ? m[6].toLowerCase() : null;
-
-      let sr = -1;
-      let sc = -1;
+    function findKing(b, color) {
+      const target = color + "k";
       for (let r = 0; r < 8; r++) {
         for (let c = 0; c < 8; c++) {
-          if (b[r][c] !== color + type) continue;
-          if (fromFile !== -1 && c !== fromFile) continue;
-          if (fromRank !== -1 && r !== fromRank) continue;
-          if (canReach(b, r, c, toR, toC, type, color, isCap)) {
-            sr = r;
-            sc = c;
+          if (b[r][c] === target) return [r, c];
+        }
+      }
+      return null;
+    }
+
+    function inCheck(b, color) {
+      const k = findKing(b, color);
+      if (!k) return false;
+      return isAttacked(b, k[0], k[1], opp(color));
+    }
+    function makeMove(pos, mv) {
+      const np = clonePos(pos);
+      const pc = np.b[mv.r1][mv.c1];
+      const color = pc[0];
+      const type = pc[1];
+      np.ep = null;
+
+      if (mv.castle === "K") {
+        np.b[mv.r1][6] = color + "k";
+        np.b[mv.r1][5] = color + "r";
+        np.b[mv.r1][4] = null;
+        np.b[mv.r1][7] = null;
+      } else if (mv.castle === "Q") {
+        np.b[mv.r1][2] = color + "k";
+        np.b[mv.r1][3] = color + "r";
+        np.b[mv.r1][4] = null;
+        np.b[mv.r1][0] = null;
+      } else {
+        if (mv.epCap) np.b[mv.r1][mv.c2] = null;
+        np.b[mv.r1][mv.c1] = null;
+        np.b[mv.r2][mv.c2] = color + (mv.promo || type);
+        if (type === "p" && Math.abs(mv.r2 - mv.r1) === 2) {
+          np.ep = [(mv.r1 + mv.r2) / 2, mv.c1];
+        }
+      }
+
+      if (color === "w") {
+        if (type === "k") { np.castling.wK = false; np.castling.wQ = false; }
+        if (mv.r1 === 0 && mv.c1 === 7) np.castling.wK = false;
+        if (mv.r1 === 0 && mv.c1 === 0) np.castling.wQ = false;
+      } else {
+        if (type === "k") { np.castling.bK = false; np.castling.bQ = false; }
+        if (mv.r1 === 7 && mv.c1 === 7) np.castling.bK = false;
+        if (mv.r1 === 7 && mv.c1 === 0) np.castling.bQ = false;
+      }
+      if (mv.r2 === 0 && mv.c2 === 7) np.castling.wK = false;
+      if (mv.r2 === 0 && mv.c2 === 0) np.castling.wQ = false;
+      if (mv.r2 === 7 && mv.c2 === 7) np.castling.bK = false;
+      if (mv.r2 === 7 && mv.c2 === 0) np.castling.bQ = false;
+
+      np.turn = opp(color);
+      return np;
+    }
+
+    function genMoves(pos) {
+      const color = pos.turn;
+      const enemy = opp(color);
+      const pseudo = [];
+      const b = pos.b;
+
+      for (let r = 0; r < 8; r++) {
+        for (let c = 0; c < 8; c++) {
+          const pc = b[r][c];
+          if (!pc || pc[0] !== color) continue;
+          const t = pc[1];
+
+          if (t === "p") {
+            const dir = color === "w" ? 1 : -1;
+            const startR = color === "w" ? 1 : 6;
+            const promoR = color === "w" ? 7 : 0;
+            const r1 = r + dir;
+            if (inBounds(r1, c) && !b[r1][c]) {
+              if (r1 === promoR) {
+                for (const pr of ["q", "r", "b", "n"]) pseudo.push({ r1, c1: c, r2: r1, c2: c, promo: pr });
+              } else {
+                pseudo.push({ r1, c1: c, r2: r1, c2: c });
+                const r2 = r + 2 * dir;
+                if (r === startR && !b[r2][c]) pseudo.push({ r1, c1: c, r2: r2, c2: c });
+              }
+            }
+            for (const dc of [-1, 1]) {
+              const nc = c + dc;
+              if (!inBounds(r1, nc)) continue;
+              if (b[r1][nc] && b[r1][nc][0] === enemy) {
+                if (r1 === promoR) {
+                  for (const pr of ["q", "r", "b", "n"]) pseudo.push({ r1, c1: c, r2: r1, c2: nc, promo: pr, cap: true });
+                } else {
+                  pseudo.push({ r1, c1: c, r2: r1, c2: nc, cap: true });
+                }
+              } else if (pos.ep && pos.ep[0] === r1 && pos.ep[1] === nc) {
+                pseudo.push({ r1, c1: c, r2: r1, c2: nc, cap: true, epCap: true });
+              }
+            }
+          } else if (t === "n") {
+            const jumps = [[-2, -1], [-2, 1], [-1, -2], [-1, 2], [1, -2], [1, 2], [2, -1], [2, 1]];
+            for (const [dr, dc] of jumps) {
+              const nr = r + dr;
+              const nc = c + dc;
+              if (inBounds(nr, nc) && (!b[nr][nc] || b[nr][nc][0] === enemy)) {
+                pseudo.push({ r1: r, c1: c, r2: nr, c2: nc, cap: Boolean(b[nr][nc]) });
+              }
+            }
+          } else if (t === "b" || t === "r" || t === "q") {
+            const dirs = [];
+            if (t === "b" || t === "q") dirs.push([-1, -1], [-1, 1], [1, -1], [1, 1]);
+            if (t === "r" || t === "q") dirs.push([-1, 0], [1, 0], [0, -1], [0, 1]);
+            for (const [dr, dc] of dirs) {
+              let nr = r + dr;
+              let nc = c + dc;
+              while (inBounds(nr, nc)) {
+                if (!b[nr][nc]) {
+                  pseudo.push({ r1: r, c1: c, r2: nr, c2: nc });
+                } else {
+                  if (b[nr][nc][0] === enemy) pseudo.push({ r1: r, c1: c, r2: nr, c2: nc, cap: true });
+                  break;
+                }
+                nr += dr;
+                nc += dc;
+              }
+            }
+          } else if (t === "k") {
+            for (let dr = -1; dr <= 1; dr++) {
+              for (let dc = -1; dc <= 1; dc++) {
+                if (dr === 0 && dc === 0) continue;
+                const nr = r + dr;
+                const nc = c + dc;
+                if (inBounds(nr, nc) && (!b[nr][nc] || b[nr][nc][0] === enemy)) {
+                  pseudo.push({ r1: r, c1: c, r2: nr, c2: nc, cap: Boolean(b[nr][nc]) });
+                }
+              }
+            }
+            const homeR = color === "w" ? 0 : 7;
+            if (r === homeR && c === 4 && !inCheck(b, color)) {
+              const canK = color === "w" ? pos.castling.wK : pos.castling.bK;
+              const canQ = color === "w" ? pos.castling.wQ : pos.castling.bQ;
+              if (canK && !b[homeR][5] && !b[homeR][6] && !isAttacked(b, homeR, 5, enemy) && !isAttacked(b, homeR, 6, enemy)) {
+                pseudo.push({ r1: homeR, c1: 4, r2: homeR, c2: 6, castle: "K" });
+              }
+              if (canQ && !b[homeR][3] && !b[homeR][2] && !b[homeR][1] && !isAttacked(b, homeR, 3, enemy) && !isAttacked(b, homeR, 2, enemy)) {
+                pseudo.push({ r1: homeR, c1: 4, r2: homeR, c2: 2, castle: "Q" });
+              }
+            }
           }
         }
       }
-      if (sr === -1) throw new Error("Не знайдено фігуру для: " + sanRaw);
 
-      if (type === "p" && isCap && !b[toR][toC]) {
-        b[sr][toC] = null;
+      const legal = [];
+      for (const mv of pseudo) {
+        const np = makeMove(pos, mv);
+        if (!inCheck(np.b, color)) legal.push(mv);
       }
-      b[sr][sc] = null;
-      b[toR][toC] = color + (promo || type);
-      return { board: b, from: FILES[sc] + (sr + 1), to: m[5] };
+      return legal;
+    }
+    function evalPos(pos) {
+      let score = 0;
+      for (let r = 0; r < 8; r++) {
+        for (let c = 0; c < 8; c++) {
+          const pc = pos.b[r][c];
+          if (!pc) continue;
+          const sign = pc[0] === "w" ? 1 : -1;
+          const t = pc[1];
+          const center = 3.5 - Math.hypot(r - 3.5, c - 3.5);
+          const adv = pc[0] === "w" ? r : 7 - r;
+          let bonus = 0;
+          if (t === "p") bonus = adv * 6 + center * 4;
+          else if (t === "n" || t === "b") bonus = center * 12;
+          else if (t === "q") bonus = center * 3;
+          score += sign * (VAL[t] + bonus);
+        }
+      }
+      return pos.turn === "w" ? score : -score;
     }
 
-    function parsePGN(raw) {
+    function search(pos, depth, alpha, beta) {
+      const moves = genMoves(pos);
+      if (moves.length === 0) {
+        if (inCheck(pos.b, pos.turn)) return -19000 - depth * 50;
+        return 0;
+      }
+      if (depth === 0) return evalPos(pos);
+
+      moves.sort((a, b) => (b.cap ? 10 : 0) + (b.promo ? 8 : 0) - ((a.cap ? 10 : 0) + (a.promo ? 8 : 0)));
+      let best = -999999;
+      for (const mv of moves) {
+        const sc = -search(makeMove(pos, mv), depth - 1, -beta, -alpha);
+        if (sc > best) best = sc;
+        if (sc > alpha) alpha = sc;
+        if (alpha >= beta) break;
+      }
+      return best;
+    }
+
+    function countForkTargets(b, r, c, moverColor) {
+      const pc = b[r][c];
+      if (!pc) return 0;
+      const t = pc[1];
+      const enemy = opp(moverColor);
+      const hits = [];
+
+      const checkSq = (nr, nc) => {
+        if (!inBounds(nr, nc)) return;
+        const target = b[nr][nc];
+        if (target && target[0] === enemy && (target[1] === "k" || VAL[target[1]] >= 320)) {
+          hits.push(target[1]);
+        }
+      };
+
+      if (t === "n") {
+        for (const [dr, dc] of [[-2, -1], [-2, 1], [-1, -2], [-1, 2], [1, -2], [1, 2], [2, -1], [2, 1]]) checkSq(r + dr, c + dc);
+      } else if (t === "p") {
+        const dir = moverColor === "w" ? 1 : -1;
+        checkSq(r + dir, c - 1);
+        checkSq(r + dir, c + 1);
+      } else {
+        const dirs = [];
+        if (t === "b" || t === "q") dirs.push([-1, -1], [-1, 1], [1, -1], [1, 1]);
+        if (t === "r" || t === "q") dirs.push([-1, 0], [1, 0], [0, -1], [0, 1]);
+        for (const [dr, dc] of dirs) {
+          let nr = r + dr;
+          let nc = c + dc;
+          while (inBounds(nr, nc)) {
+            if (b[nr][nc]) {
+              checkSq(nr, nc);
+              break;
+            }
+            nr += dr;
+            nc += dc;
+          }
+        }
+      }
+      return hits.length;
+    }
+
+    function attacksEnemyQueen(b, r, c, moverColor) {
+      const enemy = opp(moverColor);
+      const pc = b[r][c];
+      if (!pc) return false;
+      const t = pc[1];
+      const isQ = (nr, nc) => inBounds(nr, nc) && b[nr][nc] === enemy + "q";
+      if (t === "n") {
+        return [[-2, -1], [-2, 1], [-1, -2], [-1, 2], [1, -2], [1, 2], [2, -1], [2, 1]].some(([dr, dc]) => isQ(r + dr, c + dc));
+      }
+      if (t === "p") {
+        const dir = moverColor === "w" ? 1 : -1;
+        return isQ(r + dir, c - 1) || isQ(r + dir, c + 1);
+      }
+      const dirs = [];
+      if (t === "b" || t === "q") dirs.push([-1, -1], [-1, 1], [1, -1], [1, 1]);
+      if (t === "r" || t === "q") dirs.push([-1, 0], [1, 0], [0, -1], [0, 1]);
+      for (const [dr, dc] of dirs) {
+        let nr = r + dr;
+        let nc = c + dc;
+        while (inBounds(nr, nc)) {
+          if (b[nr][nc]) {
+            if (b[nr][nc] === enemy + "q") return true;
+            break;
+          }
+          nr += dr;
+          nc += dc;
+        }
+      }
+      return false;
+    }
+    function classifyMove(pos, mv, san, plyIndex, manualBadge) {
+      if (manualBadge && BADGE_FILES[manualBadge]) return manualBadge;
+      const clean = san.replace(/[!?]+$/g, "");
+      if (clean.endsWith("#")) return "+";
+
+      const mover = pos.turn;
+      const after = makeMove(pos, mv);
+
+      if (plyIndex < 12 && (IF_BOOK.has(clean.replace("+", "")) || plyIndex < 6)) {
+        const quickAfter = -search(after, 1, -30000, 30000);
+        if (quickAfter > -180) return "&";
+      }
+
+      const legal = genMoves(pos);
+      const scored = legal.map((cand) => {
+        const next = makeMove(pos, cand);
+        return { cand, score: -search(next, 1, -30000, 30000) };
+      });
+      scored.sort((a, b) => b.score - a.score);
+
+      const bestScore = scored[0].score;
+      const secondScore = scored.length > 1 ? scored[1].score : bestScore - 300;
+      const playedEntry = scored.find((x) =>
+        x.cand.r1 === mv.r1 &&
+        x.cand.c1 === mv.c1 &&
+        x.cand.r2 === mv.r2 &&
+        x.cand.c2 === mv.c2 &&
+        (x.cand.promo || null) === (mv.promo || null)
+      );
+      const playedScore = playedEntry ? playedEntry.score : -search(after, 1, -30000, 30000);
+      const loss = bestScore - playedScore;
+
+      const deepPlayed = -search(after, 2, -30000, 30000);
+      const allowsShortMate = deepPlayed <= -18500;
+      const movedPc = after.b[mv.r2][mv.c2];
+      const movedVal = movedPc ? VAL[movedPc[1]] : 0;
+      const capPc = pos.b[mv.r2][mv.c2];
+      const capVal = capPc ? VAL[capPc[1]] : 0;
+      const hangsPiece =
+        movedVal >= 300 &&
+        isAttacked(after.b, mv.r2, mv.c2, opp(mover)) &&
+        !isAttacked(after.b, mv.r2, mv.c2, mover) &&
+        capVal < movedVal - 50;
+
+      if (attacksEnemyQueen(after.b, mv.r2, mv.c2, mover) && loss >= 65 && !allowsShortMate) return "~";
+      if (hangsPiece && deepPlayed <= bestScore - 220 && capVal === 0 && !mv.cap) return "--";
+      if (allowsShortMate || (hangsPiece && loss >= 180)) return "?×";
+      if (bestScore >= 18500 && playedScore < 18500) return "√";
+      if (loss <= 35 && secondScore <= playedScore - 220 && scored.length > 1) return ":!:";
+      if (hangsPiece && deepPlayed >= bestScore - 40 && deepPlayed >= 80) return "!+";
+      if (loss <= 45 && countForkTargets(after.b, mv.r2, mv.c2, mover) >= 2) return "∆";
+      if (loss >= 320 && bestScore >= 320) return "√";
+      if (bestScore >= -70 && bestScore <= 90 && deepPlayed <= -190) return "≠";
+      if (loss >= 260) return "--";
+      if (loss >= 110) return "`";
+      if (mv.cap && Math.abs(capVal - movedVal) <= 30 && Math.abs(deepPlayed) <= 120) return "=";
+      if (Math.abs(deepPlayed) <= 45 && loss <= 35) return "=";
+      return "+";
+    }
+
+    function findSanMove(pos, sanRaw) {
+      const san = sanRaw.replace(/[+#!?]+$/g, "");
+      const legal = genMoves(pos);
+      if (san === "O-O" || san === "0-0") {
+        const hit = legal.find((m) => m.castle === "K");
+        if (!hit) throw new Error("Неможлива рокіровка: " + sanRaw);
+        return hit;
+      }
+      if (san === "O-O-O" || san === "0-0-0") {
+        const hit = legal.find((m) => m.castle === "Q");
+        if (!hit) throw new Error("Неможлива довга рокіровка: " + sanRaw);
+        return hit;
+      }
+      const m = /^([NBRQK])?([a-h])?([1-8])?(x)?([a-h][1-8])(?:=([NBRQ]))?$/.exec(san);
+      if (!m) throw new Error("Невідомий хід: " + sanRaw);
+      const t = m[1] ? m[1].toLowerCase() : "p";
+      const ff = m[2] ? FILES.indexOf(m[2]) : -1;
+      const fr = m[3] ? Number(m[3]) - 1 : -1;
+      const tc = FILES.indexOf(m[5][0]);
+      const tr = Number(m[5][1]) - 1;
+      const promo = m[6] ? m[6].toLowerCase() : null;
+
+      const hit = legal.find((mv) => {
+        const pc = pos.b[mv.r1][mv.c1];
+        if (!pc || pc[1] !== t) return false;
+        if (ff !== -1 && mv.c1 !== ff) return false;
+        if (fr !== -1 && mv.r1 !== fr) return false;
+        if (mv.r2 !== tr || mv.c2 !== tc) return false;
+        if ((mv.promo || null) !== promo) return false;
+        return true;
+      });
+      if (!hit) throw new Error("Нелегальний хід: " + sanRaw);
+      return hit;
+    }
+
+    function analyzePGN(raw) {
       const body = raw
         .replace(/^\s*\[[^\]]*\]\s*$/gm, "")
         .replace(/\d+\.(\.\.)?/g, " ");
-      const moves = [];
-      const tokenRe = /\{([^}]*)\}|[^\s{}]+/g;
+      const tokens = [];
+      const re = /\{([^}]*)\}|[^\s{}]+/g;
       let match;
-      while ((match = tokenRe.exec(body)) !== null) {
+      while ((match = re.exec(body)) !== null) {
         if (match[1] !== undefined) {
-          if (moves.length > 0) moves[moves.length - 1].badge = match[1].trim();
+          if (tokens.length > 0) tokens[tokens.length - 1].manual = match[1].trim();
         } else if (!/^(1-0|0-1|1\/2-1\/2|\*)$/.test(match[0])) {
-          moves.push({ san: match[0], badge: null });
+          tokens.push({ san: match[0], manual: null });
         }
       }
 
-      let board = makeStartBoard();
-      const list = [{ board: board, from: null, to: null, san: "Старт", badge: null }];
-      moves.forEach((mv, idx) => {
-        const color = idx % 2 === 0 ? "w" : "b";
-        const res = applySan(board, mv.san, color);
-        board = res.board;
+      let pos = startPos();
+      const list = [{ b: pos.b, from: null, to: null, san: "Старт", badge: null }];
+      tokens.forEach((tk, idx) => {
+        const mv = findSanMove(pos, tk.san);
+        const badge = classifyMove(pos, mv, tk.san, idx, tk.manual);
+        pos = makeMove(pos, mv);
         list.push({
-          board: board,
-          from: res.from,
-          to: res.to,
-          san: mv.san,
-          badge: mv.badge
+          b: pos.b,
+          from: FILES[mv.c1] + (mv.r1 + 1),
+          to: FILES[mv.c2] + (mv.r2 + 1),
+          san: tk.san,
+          badge
         });
       });
       return list;
     }
-
     function renderBoard() {
       const boardEl = document.getElementById("board");
       boardEl.innerHTML = "";
@@ -340,7 +722,7 @@
           const sq = document.createElement("div");
           sq.className = "sq " + (isLast ? (isLight ? "last-light" : "last-dark") : (isLight ? "light" : "dark"));
 
-          const piece = st.board[rIdx][cIdx];
+          const piece = st.b[rIdx][cIdx];
           if (piece) {
             const span = document.createElement("span");
             span.className = piece[0] === "w" ? "piece-w" : "piece-b";
@@ -372,10 +754,9 @@
         });
       });
 
+      const label = st.badge && BADGE_NAMES[st.badge] ? " — " + BADGE_NAMES[st.badge] + " (" + st.badge + ")" : "";
       document.getElementById("status").textContent =
-        current === 0
-          ? "Початкова позиція"
-          : "Хід " + Math.ceil(current / 2) + ": " + st.san + (st.badge ? "  [" + st.badge + "]" : "");
+        current === 0 ? "Початкова позиція" : "Хід " + Math.ceil(current / 2) + ": " + st.san + label;
 
       document.querySelectorAll(".mv").forEach((el) => {
         el.classList.toggle("active", Number(el.dataset.idx) === current);
@@ -417,18 +798,31 @@
       }
     }
 
-    function load() {
-      try {
-        states = parsePGN(document.getElementById("pgnInput").value);
-        current = 0;
-        renderMoves();
-        renderBoard();
-      } catch (err) {
-        document.getElementById("status").textContent = "Помилка PGN: " + err.message;
-      }
+    function runAnalysis() {
+      const status = document.getElementById("status");
+      status.textContent = "Аналізую ходи...";
+      setTimeout(() => {
+        try {
+          states = analyzePGN(document.getElementById("pgnInput").value);
+          current = 0;
+          renderMoves();
+          renderBoard();
+        } catch (err) {
+          status.textContent = "Помилка: " + err.message;
+        }
+      }, 15);
     }
 
-    document.getElementById("loadBtn").onclick = load;
+    document.getElementById("analyzeBtn").onclick = runAnalysis;
+    document.getElementById("copyBtn").onclick = () => {
+      const out = [];
+      for (let i = 1; i < states.length; i++) {
+        if (i % 2 === 1) out.push(Math.ceil(i / 2) + ".");
+        out.push(states[i].san + (states[i].badge ? " {" + states[i].badge + "}" : ""));
+      }
+      navigator.clipboard.writeText(out.join(" "));
+      document.getElementById("status").textContent = "PGN зі значками скопійовано!";
+    };
     document.getElementById("firstBtn").onclick = () => { current = 0; renderBoard(); };
     document.getElementById("prevBtn").onclick = () => { current = Math.max(0, current - 1); renderBoard(); };
     document.getElementById("nextBtn").onclick = () => { current = Math.min(states.length - 1, current + 1); renderBoard(); };
@@ -441,8 +835,7 @@
       if (e.key === "ArrowRight") { current = Math.min(states.length - 1, current + 1); renderBoard(); }
     });
 
-    load();
+    runAnalysis();
   </script>
 </body>
 </html>
-
