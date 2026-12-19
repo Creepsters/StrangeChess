@@ -1,0 +1,448 @@
+<!doctype html>
+<html lang="uk">
+<head>
+  <meta charset="UTF-8" />
+  <title>PGN Переглядач — Власні значки</title>
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      padding: 20px;
+      font-family: system-ui, -apple-system, sans-serif;
+      background: #1b1d21;
+      color: #eef1f5;
+      display: flex;
+      gap: 24px;
+      justify-content: center;
+      align-items: flex-start;
+      flex-wrap: wrap;
+    }
+    .board-wrap {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      align-items: center;
+    }
+    .board {
+      width: 512px;
+      height: 512px;
+      display: grid;
+      grid-template-columns: repeat(8, 1fr);
+      grid-template-rows: repeat(8, 1fr);
+      border: 3px solid #2f343c;
+      border-radius: 6px;
+      overflow: hidden;
+      user-select: none;
+    }
+    .sq {
+      position: relative;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 46px;
+      line-height: 1;
+    }
+    .light { background: #ebecd0; color: #111; }
+    .dark { background: #739552; color: #111; }
+    .last-light { background: #f5f682; }
+    .last-dark { background: #b9ca43; }
+    .piece-w {
+      color: #ffffff;
+      text-shadow: 0 1px 2px #000, 0 0 2px #000, 1px 0 0 #000, -1px 0 0 #000;
+    }
+    .piece-b {
+      color: #181818;
+      text-shadow: 0 1px 1px rgba(255, 255, 255, 0.35);
+    }
+    .badge {
+      position: absolute;
+      top: 2px;
+      right: 2px;
+      width: 24px;
+      height: 24px;
+      pointer-events: none;
+      filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.45));
+    }
+    .coord-f {
+      position: absolute;
+      bottom: 2px;
+      right: 4px;
+      font-size: 10px;
+      font-weight: 700;
+      opacity: 0.55;
+    }
+    .coord-r {
+      position: absolute;
+      top: 2px;
+      left: 4px;
+      font-size: 10px;
+      font-weight: 700;
+      opacity: 0.55;
+    }
+    .controls {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    button {
+      background: #2d323b;
+      color: #eef1f5;
+      border: 1px solid #444b57;
+      border-radius: 6px;
+      padding: 8px 14px;
+      font-size: 14px;
+      cursor: pointer;
+    }
+    button:hover { background: #3b424e; }
+    .panel {
+      width: 340px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+    textarea {
+      width: 100%;
+      height: 125px;
+      background: #121417;
+      color: #eef1f5;
+      border: 1px solid #3a404a;
+      border-radius: 6px;
+      padding: 8px;
+      font-family: Consolas, monospace;
+      font-size: 12px;
+      resize: vertical;
+    }
+    .moves {
+      max-height: 290px;
+      overflow-y: auto;
+      background: #121417;
+      border: 1px solid #3a404a;
+      border-radius: 6px;
+      padding: 8px;
+      display: grid;
+      grid-template-columns: 34px 1fr 1fr;
+      gap: 4px 6px;
+      align-items: center;
+      font-size: 13px;
+    }
+    .mnum { color: #8c95a4; text-align: right; }
+    .mv {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 4px 6px;
+      border-radius: 4px;
+      cursor: pointer;
+    }
+    .mv:hover { background: #262b33; }
+    .mv.active { background: #3c4c6b; font-weight: 700; }
+    .mv img { width: 18px; height: 18px; }
+    .status { font-size: 13px; color: #b8c1cf; min-height: 18px; }
+  </style>
+</head>
+<body>
+  <div class="board-wrap">
+    <div id="board" class="board"></div>
+    <div class="controls">
+      <button id="firstBtn">|&lt;</button>
+      <button id="prevBtn">&lt;</button>
+      <button id="nextBtn">&gt;</button>
+      <button id="lastBtn">&gt;|</button>
+      <button id="flipBtn">Перевернути</button>
+    </div>
+    <div id="status" class="status">Стрілки ← → також перемикають ходи</div>
+  </div>
+
+  <div class="panel">
+    <textarea id="pgnInput">1. d4 {&amp;} d5 {&amp;} 2. Nd2 {&amp;} Nc6 {&amp;} 3. Ngf3 {&amp;} Bf5 {&amp;} 4. e3 {&amp;} e6 {&amp;} 5. a3 {&amp;} Qf6 {+} 6. c4 {&amp;} O-O-O {+} 7. Be2 {+} Bd6 {+} 8. c5 {+} Be7 {+} 9. O-O {+} g5 {+} 10. Qb3 {+} g4 {+} 11. Ne1 {+} Nh6 {+} 12. Ba6 {--} Kd7 {?×} 13. Bxb7 {+} Rb8 {+} 14. Bxc6+ {+} Kxc6 {:!:} 15. Qa4+ {+} Rb5 {:!:} 16. Qxa7 {+} e5 {+} 17. a4 {+} Rb7 {+} 18. Qa6+ {+} Rb6 {:!:} 19. Qa7 {+} exd4 {+} 20. cxb6 {+} cxb6 {+} 21. a5 {+} b5 {+} 22. exd4 {+} Bd7 {?×} 23. Qb6# {+}</textarea>
+    <button id="loadBtn">Завантажити PGN</button>
+    <div id="moves" class="moves"></div>
+  </div>
+  <script src="https://cloudflare.com"></script>
+   <script>
+    const BADGE_FILES = {
+      "--": "01_blunder_--.png",
+      "?×": "02_missed_loss_qx.png",
+      "?x": "02_missed_loss_qx.png",
+      "~": "03_stupid_tilde.png",
+      "√": "04_worse_miss_sqrt.png",
+      "≠": "05_losing_neq.png",
+      "`": "06_mistake_backtick.png",
+      "=": "07_equal_eq.png",
+      "+": "08_best_plus.png",
+      "∆": "09_fork_delta.png",
+      "Δ": "09_fork_delta.png",
+      ":!:": "10_counter_bang.png",
+      "!+": "11_great_sac_bang_plus.png",
+      "&": "12_book_amp.png"
+    };
+
+    const GLYPHS = {
+      wp: "♟", wn: "♞", wb: "♝", wr: "♜", wq: "♛", wk: "♚",
+      bp: "♟", bn: "♞", bb: "♝", br: "♜", bq: "♛", bk: "♚"
+    };
+
+    const FILES = ["a", "b", "c", "d", "e", "f", "g", "h"];
+    const BASE_ORDER = Array.from({ length: 8 }, (_, i) => i);
+    let states = [];
+    let current = 0;
+    let flipped = false;
+
+    function makeStartBoard() {
+      const b = Array.from({ length: 8 }, () => Array(8).fill(null));
+      const back = ["r", "n", "b", "q", "k", "b", "n", "r"];
+      for (let c = 0; c < 8; c++) {
+        b[0][c] = "w" + back[c];
+        b[1][c] = "wp";
+        b[6][c] = "bp";
+        b[7][c] = "b" + back[c];
+      }
+      return b;
+    }
+
+    function cloneBoard(b) {
+      return b.map((row) => row.slice());
+    }
+
+    function clearPath(b, r1, c1, r2, c2) {
+      const dr = Math.sign(r2 - r1);
+      const dc = Math.sign(c2 - c1);
+      let r = r1 + dr;
+      let c = c1 + dc;
+      while (r !== r2 || c !== c2) {
+        if (b[r][c]) return false;
+        r += dr;
+        c += dc;
+      }
+      return true;
+    }
+
+    function canReach(b, r1, c1, r2, c2, type, color, isCap) {
+      const dr = r2 - r1;
+      const dc = c2 - c1;
+      const adr = Math.abs(dr);
+      const adc = Math.abs(dc);
+      if (type === "p") {
+        const dir = color === "w" ? 1 : -1;
+        const startRow = color === "w" ? 1 : 6;
+        if (isCap) return dr === dir && adc === 1;
+        if (dc !== 0 || b[r2][c2]) return false;
+        if (dr === dir) return true;
+        return r1 === startRow && dr === 2 * dir && !b[r1 + dir][c1];
+      }
+      if (type === "n") return (adr === 2 && adc === 1) || (adr === 1 && adc === 2);
+      if (type === "b") return adr === adc && adr > 0 && clearPath(b, r1, c1, r2, c2);
+      if (type === "r") return (dr === 0 || dc === 0) && (adr + adc > 0) && clearPath(b, r1, c1, r2, c2);
+      if (type === "q") return (adr === adc || dr === 0 || dc === 0) && (adr + adc > 0) && clearPath(b, r1, c1, r2, c2);
+      if (type === "k") return adr <= 1 && adc <= 1 && (adr + adc > 0);
+      return false;
+    }
+
+    function applySan(board, sanRaw, color) {
+      const b = cloneBoard(board);
+      const san = sanRaw.replace(/[+#!?]+$/g, "");
+      if (san === "O-O" || san === "0-0") {
+        const r = color === "w" ? 0 : 7;
+        b[r][6] = color + "k";
+        b[r][5] = color + "r";
+        b[r][4] = null;
+        b[r][7] = null;
+        return { board: b, from: "e" + (r + 1), to: "g" + (r + 1) };
+      }
+      if (san === "O-O-O" || san === "0-0-0") {
+        const r = color === "w" ? 0 : 7;
+        b[r][2] = color + "k";
+        b[r][3] = color + "r";
+        b[r][4] = null;
+        b[r][0] = null;
+        return { board: b, from: "e" + (r + 1), to: "c" + (r + 1) };
+      }
+
+      const m = /^([NBRQK])?([a-h])?([1-8])?(x)?([a-h][1-8])(?:=([NBRQ]))?$/.exec(san);
+      if (!m) throw new Error("Невідомий хід: " + sanRaw);
+
+      const type = m[1] ? m[1].toLowerCase() : "p";
+      const fromFile = m[2] ? FILES.indexOf(m[2]) : -1;
+      const fromRank = m[3] ? Number(m[3]) - 1 : -1;
+      const isCap = Boolean(m[4]);
+      const toC = FILES.indexOf(m[5][0]);
+      const toR = Number(m[5][1]) - 1;
+      const promo = m[6] ? m[6].toLowerCase() : null;
+
+      let sr = -1;
+      let sc = -1;
+      for (let r = 0; r < 8; r++) {
+        for (let c = 0; c < 8; c++) {
+          if (b[r][c] !== color + type) continue;
+          if (fromFile !== -1 && c !== fromFile) continue;
+          if (fromRank !== -1 && r !== fromRank) continue;
+          if (canReach(b, r, c, toR, toC, type, color, isCap)) {
+            sr = r;
+            sc = c;
+          }
+        }
+      }
+      if (sr === -1) throw new Error("Не знайдено фігуру для: " + sanRaw);
+
+      if (type === "p" && isCap && !b[toR][toC]) {
+        b[sr][toC] = null;
+      }
+      b[sr][sc] = null;
+      b[toR][toC] = color + (promo || type);
+      return { board: b, from: FILES[sc] + (sr + 1), to: m[5] };
+    }
+
+    function parsePGN(raw) {
+      const body = raw
+        .replace(/^\s*\[[^\]]*\]\s*$/gm, "")
+        .replace(/\d+\.(\.\.)?/g, " ");
+      const moves = [];
+      const tokenRe = /\{([^}]*)\}|[^\s{}]+/g;
+      let match;
+      while ((match = tokenRe.exec(body)) !== null) {
+        if (match[1] !== undefined) {
+          if (moves.length > 0) moves[moves.length - 1].badge = match[1].trim();
+        } else if (!/^(1-0|0-1|1\/2-1\/2|\*)$/.test(match[0])) {
+          moves.push({ san: match[0], badge: null });
+        }
+      }
+
+      let board = makeStartBoard();
+      const list = [{ board: board, from: null, to: null, san: "Старт", badge: null }];
+      moves.forEach((mv, idx) => {
+        const color = idx % 2 === 0 ? "w" : "b";
+        const res = applySan(board, mv.san, color);
+        board = res.board;
+        list.push({
+          board: board,
+          from: res.from,
+          to: res.to,
+          san: mv.san,
+          badge: mv.badge
+        });
+      });
+      return list;
+    }
+
+    function renderBoard() {
+      const boardEl = document.getElementById("board");
+      boardEl.innerHTML = "";
+      const st = states[current];
+      const rows = flipped ? BASE_ORDER.slice() : BASE_ORDER.slice().reverse();
+      const cols = flipped ? BASE_ORDER.slice().reverse() : BASE_ORDER.slice();
+
+      rows.forEach((rIdx, visualR) => {
+        cols.forEach((cIdx, visualC) => {
+          const sqName = FILES[cIdx] + (rIdx + 1);
+          const isLight = (rIdx + cIdx) % 2 === 1;
+          const isLast = sqName === st.from || sqName === st.to;
+
+          const sq = document.createElement("div");
+          sq.className = "sq " + (isLast ? (isLight ? "last-light" : "last-dark") : (isLight ? "light" : "dark"));
+
+          const piece = st.board[rIdx][cIdx];
+          if (piece) {
+            const span = document.createElement("span");
+            span.className = piece[0] === "w" ? "piece-w" : "piece-b";
+            span.textContent = GLYPHS[piece];
+            sq.appendChild(span);
+          }
+
+          if (sqName === st.to && st.badge && BADGE_FILES[st.badge]) {
+            const img = document.createElement("img");
+            img.className = "badge";
+            img.src = "badges_png/" + BADGE_FILES[st.badge];
+            img.alt = st.badge;
+            sq.appendChild(img);
+          }
+
+          if (visualR === 7) {
+            const f = document.createElement("span");
+            f.className = "coord-f";
+            f.textContent = FILES[cIdx];
+            sq.appendChild(f);
+          }
+          if (visualC === 0) {
+            const r = document.createElement("span");
+            r.className = "coord-r";
+            r.textContent = String(rIdx + 1);
+            sq.appendChild(r);
+          }
+          boardEl.appendChild(sq);
+        });
+      });
+
+      document.getElementById("status").textContent =
+        current === 0
+          ? "Початкова позиція"
+          : "Хід " + Math.ceil(current / 2) + ": " + st.san + (st.badge ? "  [" + st.badge + "]" : "");
+
+      document.querySelectorAll(".mv").forEach((el) => {
+        el.classList.toggle("active", Number(el.dataset.idx) === current);
+      });
+    }
+
+    function renderMoves() {
+      const wrap = document.getElementById("moves");
+      wrap.innerHTML = "";
+      for (let i = 1; i < states.length; i += 2) {
+        const num = document.createElement("div");
+        num.className = "mnum";
+        num.textContent = Math.ceil(i / 2) + ".";
+        wrap.appendChild(num);
+
+        [i, i + 1].forEach((idx) => {
+          const cell = document.createElement("div");
+          if (idx < states.length) {
+            cell.className = "mv";
+            cell.dataset.idx = idx;
+            const txt = document.createElement("span");
+            txt.textContent = states[idx].san;
+            cell.appendChild(txt);
+
+            const b = states[idx].badge;
+            if (b && BADGE_FILES[b]) {
+              const icon = document.createElement("img");
+              icon.src = "badges_png/" + BADGE_FILES[b];
+              icon.alt = b;
+              cell.appendChild(icon);
+            }
+            cell.onclick = () => {
+              current = idx;
+              renderBoard();
+            };
+          }
+          wrap.appendChild(cell);
+        });
+      }
+    }
+
+    function load() {
+      try {
+        states = parsePGN(document.getElementById("pgnInput").value);
+        current = 0;
+        renderMoves();
+        renderBoard();
+      } catch (err) {
+        document.getElementById("status").textContent = "Помилка PGN: " + err.message;
+      }
+    }
+
+    document.getElementById("loadBtn").onclick = load;
+    document.getElementById("firstBtn").onclick = () => { current = 0; renderBoard(); };
+    document.getElementById("prevBtn").onclick = () => { current = Math.max(0, current - 1); renderBoard(); };
+    document.getElementById("nextBtn").onclick = () => { current = Math.min(states.length - 1, current + 1); renderBoard(); };
+    document.getElementById("lastBtn").onclick = () => { current = states.length - 1; renderBoard(); };
+    document.getElementById("flipBtn").onclick = () => { flipped = !flipped; renderBoard(); };
+
+    window.addEventListener("keydown", (e) => {
+      if (e.target.tagName === "TEXTAREA") return;
+      if (e.key === "ArrowLeft") { current = Math.max(0, current - 1); renderBoard(); }
+      if (e.key === "ArrowRight") { current = Math.min(states.length - 1, current + 1); renderBoard(); }
+    });
+
+    load();
+  </script>
+</body>
+</html>
+
