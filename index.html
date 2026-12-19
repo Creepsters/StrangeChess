@@ -806,6 +806,8 @@
       }
     }
 
+    }
+    
     function runAnalysis() {
       const status = document.getElementById("status");
       status.textContent = "Аналізую ходи...";
@@ -843,7 +845,7 @@
       if (e.key === "ArrowRight") { current = Math.min(states.length - 1, current + 1); renderBoard(); }
     });
 
-    }
+    
     runAnalysis();
   </script>
 </body>
