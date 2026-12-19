@@ -717,8 +717,7 @@
       if (!st) return;
       const boardEl = document.getElementById("board");
       boardEl.innerHTML = "";
-
-      const st = states[current];
+       
       const rows = flipped ? BASE_ORDER.slice() : BASE_ORDER.slice().reverse();
       const cols = flipped ? BASE_ORDER.slice().reverse() : BASE_ORDER.slice();
 
