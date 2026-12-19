@@ -160,6 +160,52 @@
       min-height: 20px;
       text-align: center;
     }
+    .explanation {
+      width: min(92vw, 512px);
+      min-height: 40px;
+      padding: 8px 10px;
+      border: 1px solid #3a404a;
+      border-radius: 6px;
+      background: #121417;
+      color: #d7deea;
+      font-size: 13px;
+      line-height: 1.45;
+    }
+    .tabs, .settings, .rating-card {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+      align-items: center;
+    }
+    .view { display: none; flex-direction: column; gap: 10px; }
+    .view.active { display: flex; }
+    .settings label { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: #cbd5e1; }
+    select, input {
+      min-height: 34px;
+      max-width: 100%;
+      padding: 6px 8px;
+      background: #121417;
+      color: #eef1f5;
+      border: 1px solid #3a404a;
+      border-radius: 6px;
+    }
+    .rating-card {
+      justify-content: space-between;
+      background: #121417;
+      border: 1px solid #3a404a;
+      border-radius: 6px;
+      padding: 8px;
+      font-size: 13px;
+    }
+    .history {
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+      max-height: 190px;
+      overflow-y: auto;
+    }
+    .history button { text-align: left; }
+    .muted { color: #9aa4b2; font-size: 12px; }
   </style>
 </head>
 <body>
@@ -173,16 +219,59 @@
       <button id="flipBtn">Перевернути</button>
     </div>
     <div id="status" class="status">Готово до аналізу</div>
+    <div id="explanation" class="explanation">Оберіть хід у списку, щоб побачити пояснення значка.</div>
     <div class="status">Перетягніть фігуру або торкніться фігури й клітинки призначення</div>
   </div>
 
   <div class="panel">
-    <textarea id="pgnInput" placeholder="Встав сюди будь-який PGN із Chess.com або Lichess...">1. d4 d5 2. Nd2 Nc6 3. Ngf3 Bf5 4. e3 e6 5. a3 Qf6 6. c4 O-O-O 7. Be2 Bd6 8. c5 Be7 9. O-O g5 10. Qb3 g4 11. Ne1 Nh6 12. Ba6 Kd7 13. Bxb7 Rb8 14. Bxc6+ Kxc6 15. Qa4+ Rb5 16. Qxa7 e5 17. a4 Rb7 18. Qa6+ Rb6 19. Qa7 exd4 20. cxb6 cxb6 21. a5 b5 22. exd4 Bd7 23. Qb6# 1-0</textarea>
-    <div class="row-actions">
-      <button id="analyzeBtn" class="primary">Проаналізувати PGN</button>
-      <button id="copyBtn">Копіювати PGN зі значками</button>
+    <div class="tabs">
+      <button id="gameTab" class="primary">Гра</button>
+      <button id="analysisTab">Аналізатор</button>
     </div>
-    <div id="moves" class="moves"></div>
+    <section id="gameView" class="view active">
+      <div class="settings">
+        <label>Суперник
+          <select id="opponentMode">
+            <option value="bot">Бот StrangeFish</option>
+            <option value="friend">Друг за посиланням</option>
+          </select>
+        </label>
+        <label>Рейтинг бота
+          <select id="botElo">
+            <option value="400">400 Elo</option><option value="600">600 Elo</option>
+            <option value="800">800 Elo</option><option value="1000">1000 Elo</option>
+            <option value="1200">1200 Elo</option>
+          </select>
+        </label>
+        <label>Ваш бік
+          <select id="sideChoice">
+            <option value="w">Білі</option><option value="b">Чорні</option><option value="random">Випадково</option>
+          </select>
+        </label>
+        <label>Рейтинг друга
+          <input id="friendElo" type="number" min="100" max="3000" value="500">
+        </label>
+      </div>
+      <div class="row-actions">
+        <button id="newGameBtn" class="primary">Нова партія</button>
+        <button id="shareBtn">Копіювати посилання на хід</button>
+        <button id="drawBtn">Завершити нічиєю</button>
+        <button id="resignBtn">Здатися</button>
+      </div>
+      <div id="gameInfo" class="muted">Оберіть суперника та почніть партію.</div>
+      <div id="botStatus" class="muted"></div>
+      <div id="ratings"></div>
+      <div class="row-actions"><strong>Мої партії</strong></div>
+      <div id="history" class="history"></div>
+    </section>
+    <section id="analysisView" class="view">
+      <textarea id="pgnInput" placeholder="Встав сюди будь-який PGN із Chess.com або Lichess...">1. d4 d5 2. Nd2 Nc6 3. Ngf3 Bf5 4. e3 e6 5. a3 Qf6 6. c4 O-O-O 7. Be2 Bd6 8. c5 Be7 9. O-O g5 10. Qb3 g4 11. Ne1 Nh6 12. Ba6 Kd7 13. Bxb7 Rb8 14. Bxc6+ Kxc6 15. Qa4+ Rb5 16. Qxa7 e5 17. a4 Rb7 18. Qa6+ Rb6 19. Qa7 exd4 20. cxb6 cxb6 21. a5 b5 22. exd4 Bd7 23. Qb6# 1-0</textarea>
+      <div class="row-actions">
+        <button id="analyzeBtn" class="primary">Проаналізувати PGN</button>
+        <button id="copyBtn">Копіювати PGN зі значками</button>
+      </div>
+      <div id="moves" class="moves"></div>
+    </section>
   </div>
   <script>
     const BADGE_FILES = {
@@ -203,18 +292,18 @@
     };
 
     const BADGE_NAMES = {
-      "!+": "Great sacrifice",
-      ":!:": "Counter",
-      "∆": "Forced fork / !",
-      "+": "Best for your level",
-      "=": "Equal",
-      "`": "Mistake",
-      "≠": "Losing move",
-      "√": "Worse miss",
-      "?×": "Missed loss",
-      "--": "Blunder",
-      "&": "Book",
-      "~": "Stupid"
+      "!+": "Сильна жертва",
+      ":!:": "Контрудар",
+      "∆": "Вилка",
+      "+": "Найкращий для рівня",
+      "=": "Рівність",
+      "`": "Помилка",
+      "≠": "Погіршення",
+      "√": "Пропущений виграш",
+      "?×": "Пропущений захист",
+      "--": "Грубий промах",
+      "&": "Теорія",
+      "~": "Погоня за ферзем"
     };
 
     const GLYPHS = {
@@ -230,12 +319,16 @@
       "a3", "a6", "c4", "c5", "e3", "e6", "Bb5", "Bc4", "Be2", "Bf1",
       "Nxc4", "O-O", "O-O-O", "g6", "b6"
     ]);
+    const IF_WHITE_LINE = ["d4", "Nd2", "Ngf3", "a3", "c4", "e3", "Nxc4"];
 
     let states = [];
     let current = 0;
     let flipped = false;
     let selectedSquare = null;
     let suppressClick = false;
+    let lastGradeInfo = null;
+    let game = null;
+    let activeView = "game";
     const searchTT = new Map();
 
         function startPos() {
@@ -666,17 +759,41 @@
       }
       return false;
     }
+
+    function coordinateMove(pos, mv) {
+      if (mv.castle) return mv.castle === "K" ? "O-O" : "O-O-O";
+      const piece = pos.b[mv.r1][mv.c1];
+      const name = piece && piece[1] !== "p" ? piece[1].toUpperCase() : "";
+      return name + FILES[mv.c1] + (mv.r1 + 1) + (mv.cap ? "×" : "–") +
+        FILES[mv.c2] + (mv.r2 + 1) + (mv.promo ? "=" + mv.promo.toUpperCase() : "");
+    }
+
     function classifyMove(pos, mv, san, plyIndex, manualBadge) {
-      if (manualBadge && BADGE_FILES[manualBadge]) return manualBadge;
+      lastGradeInfo = null;
+      if (manualBadge && BADGE_FILES[manualBadge]) {
+        lastGradeInfo = { manual: true };
+        return manualBadge;
+      }
       const clean = san.replace(/[!?]+$/g, "");
-      if (clean.endsWith("#")) return "+";
+      if (clean.endsWith("#")) {
+        lastGradeInfo = { mate: true };
+        return "+";
+      }
 
       const mover = pos.turn;
       const after = makeMove(pos, mv);
 
+      const whiteMoveIndex = Math.floor(plyIndex / 2);
+      if (mover === "w" && plyIndex % 2 === 0 && IF_WHITE_LINE[whiteMoveIndex] === clean.replace(/[+#]+/g, "")) {
+        lastGradeInfo = { book: true };
+        return "&";
+      }
       if (plyIndex < 10 && IF_BOOK.has(clean.replace(/[+#]+/g, ""))) {
         const quickAfter = -search(after, 1, -30000, 30000);
-        if (quickAfter > -180) return "&";
+        if (quickAfter > -180) {
+          lastGradeInfo = { book: true };
+          return "&";
+        }
       }
 
       const legal = genMoves(pos);
@@ -697,9 +814,19 @@
       );
       const playedScore = playedEntry ? playedEntry.score : -search(after, 2, -30000, 30000);
       const loss = bestScore - playedScore;
+      const stronger = scored.find((entry) =>
+        entry.cand.r1 !== mv.r1 || entry.cand.c1 !== mv.c1 ||
+        entry.cand.r2 !== mv.r2 || entry.cand.c2 !== mv.c2 ||
+        (entry.cand.promo || null) !== (mv.promo || null)
+      );
+      lastGradeInfo = {
+        bestMove: stronger ? coordinateMove(pos, stronger.cand) : null,
+        swing: Math.max(0, loss) / 100
+      };
 
       const deepPlayed = -search(after, 3, -30000, 30000);
       const allowsShortMate = deepPlayed <= -18500;
+      lastGradeInfo.mate = allowsShortMate;
       const movedPc = after.b[mv.r2][mv.c2];
       const movedVal = movedPc ? VAL[movedPc[1]] : 0;
       const capPc = pos.b[mv.r2][mv.c2];
@@ -782,6 +909,7 @@
       tokens.forEach((tk, idx) => {
         const mv = findSanMove(pos, tk.san);
         const badge = classifyMove(pos, mv, tk.san, idx, tk.manual);
+        const explanation = lastGradeInfo;
         pos = makeMove(pos, mv);
         list.push({
           b: pos.b,
@@ -789,13 +917,22 @@
           from: FILES[mv.c1] + (mv.r1 + 1),
           to: FILES[mv.c2] + (mv.r2 + 1),
           san: tk.san,
-          badge
+          badge,
+          explanation
         });
       });
       return list;
     }
 
-    function moveFromBoard(from, to) {
+    function moveFromBoard(from, to, promotion) {
+      if (game && game.finished) {
+        document.getElementById("status").textContent = "Партію завершено; відкрийте нову, щоб грати далі.";
+        return false;
+      }
+      if (game && !game.botMoveInProgress && game.playerColor !== states[current].pos.turn) {
+        document.getElementById("status").textContent = "Зараз хід суперника.";
+        return false;
+      }
       const pos = states[current].pos;
       const fromCol = FILES.indexOf(from[0]);
       const fromRow = Number(from[1]) - 1;
@@ -809,8 +946,8 @@
 
       let move = candidates[0];
       if (candidates.length > 1) {
-        const choice = window.prompt("Оберіть фігуру для перетворення: Q, R, B або N", "Q");
-        const promo = (choice || "Q").toLowerCase();
+        const choice = promotion || window.prompt("Оберіть фігуру для перетворення: Q, R, B або N", "Q");
+        const promo = choice.toLowerCase();
         move = candidates.find((candidate) => candidate.promo === promo);
         if (!move) {
           document.getElementById("status").textContent = "Оберіть Q, R, B або N для перетворення пішака";
@@ -846,6 +983,7 @@
       const replies = genMoves(nextPos);
       if (inCheck(nextPos.b, nextPos.turn)) san += replies.length ? "+" : "#";
       const badge = classifyMove(pos, move, san, current, null);
+      const explanation = lastGradeInfo;
       states = states.slice(0, current + 1);
       states.push({
         b: nextPos.b,
@@ -853,12 +991,17 @@
         from,
         to,
         san,
-        badge
+        badge,
+        explanation
       });
       current++;
       selectedSquare = null;
-      renderMoves();
-      renderBoard();
+      if (game && !game.finished) {
+        afterLiveMove();
+      } else {
+        renderMoves();
+        renderBoard();
+      }
       return true;
     }
 
@@ -958,6 +1101,7 @@
            const label = st.badge && BADGE_NAMES[st.badge] ? " — " + BADGE_NAMES[st.badge] + " (" + st.badge + ")" : "";
       document.getElementById("status").textContent =
         current === 0 ? "Початкова позиція" : "Хід " + Math.ceil(current / 2) + ": " + st.san + label;
+      document.getElementById("explanation").textContent = explainSelectedMove(st);
 
       document.querySelectorAll(".mv").forEach((el) => {
         el.classList.toggle("active", Number(el.dataset.idx) === current);
@@ -1000,31 +1144,492 @@
       }
     };
 
-    function runAnalysis() {
-      const status = document.getElementById("status");
-      status.textContent = "Аналізую ходи...";
-      setTimeout(() => {
+    const RATING_KEY = "strangefish.ratings.v1";
+    const HISTORY_KEY = "strangefish.history.v1";
+    const DEFAULT_RATINGS = () => ({
+      bots: { rating: 500, wins: 0, draws: 0, losses: 0 },
+      friends: { rating: 500, wins: 0, draws: 0, losses: 0 },
+      appliedGameIds: []
+    });
+
+    function explainSelectedMove(state) {
+      if (!state || !state.badge) return "Оберіть хід у списку, щоб побачити пояснення значка.";
+      const info = state.explanation || {};
+      const alternative = info.bestMove && ["`", "≠", "√", "--", "?×", "~"].includes(state.badge)
+        ? " Краще було " + info.bestMove + (info.swing > 0.05 ? " (різниця ~" + info.swing.toFixed(1) + " пішака)." : ".")
+        : "";
+      if (state.badge === "&") return "Цей хід відповідає теорії Івано-Франківського дебюту: d4, Nd2, Ngf3, a3, c4, e3, Nxc4.";
+      if (state.badge === "∆") return "Хід створює вилку: щонайменше дві цінні фігури суперника опинилися під атакою." + alternative;
+      if (state.badge === "~") return "Інстинктивна погоня за ферзем відхиляється від сильнішого плану." + alternative;
+      if (state.badge === "?×") return info.mate
+        ? "Цей хід дозволив супернику форсований мат замість найкращого захисту." + alternative
+        : "Серйозна помилка дала супернику вирішальну тактичну можливість." + alternative;
+      if (state.badge === "!+") return "Жертва матеріалу виправдана: пошук оцінює позицію після неї як вигідну." + alternative;
+      if (state.badge === ":!:") return "Контрудар знаходить найкращий або майже найкращий хід у позиції.";
+      if (state.badge === "+") return "Сильний хід для вашого рівня: він належить до найкращих практичних варіантів.";
+      if (state.badge === "=") return "Хід зберігає приблизну рівновагу за швидкою оцінкою позиції.";
+      if (state.badge === "--") return "Грубий промах суттєво погіршує позицію або залишає фігуру без захисту." + alternative;
+      if (state.badge === "√") return "Було пропущено значно сильнішу можливість у виграшній позиції." + alternative;
+      if (state.badge === "≠") return "Хід погіршує й без того складну позицію." + alternative;
+      return "Значок позначає помилку порівняно з найкращим ходом пошуку." + alternative;
+    }
+
+    function setActiveView(view) {
+      activeView = view;
+      document.getElementById("gameView").classList.toggle("active", view === "game");
+      document.getElementById("analysisView").classList.toggle("active", view === "analysis");
+      document.getElementById("gameTab").classList.toggle("primary", view === "game");
+      document.getElementById("analysisTab").classList.toggle("primary", view === "analysis");
+    }
+
+    function showStatus(message) {
+      document.getElementById("status").textContent = message;
+    }
+
+    function readStorage(key, fallback) {
+      try {
+        const value = localStorage.getItem(key);
+        return value === null ? fallback : JSON.parse(value);
+      } catch (err) {
+        showStatus("Помилка локального сховища: " + err.message);
+        return fallback;
+      }
+    }
+
+    function writeStorage(key, value) {
+      try {
+        localStorage.setItem(key, JSON.stringify(value));
+        return true;
+      } catch (err) {
+        showStatus("Не вдалося зберегти дані: " + err.message);
+        return false;
+      }
+    }
+
+    function getRatings() {
+      const data = readStorage(RATING_KEY, DEFAULT_RATINGS());
+      if (!data || !data.bots || !data.friends || !Array.isArray(data.appliedGameIds)) {
+        showStatus("Дані рейтингу пошкоджені; використано початковий рейтинг 500.");
+        return DEFAULT_RATINGS();
+      }
+      return data;
+    }
+
+    function renderRatings() {
+      const data = getRatings();
+      const wrap = document.getElementById("ratings");
+      wrap.innerHTML = "";
+      [["bots", "Проти ботів"], ["friends", "Проти друзів"]].forEach(([key, title]) => {
+        const entry = data[key];
+        const card = document.createElement("div");
+        card.className = "rating-card";
+        const text = document.createElement("span");
+        text.textContent = title + ": " + entry.rating + " Elo · " +
+          entry.wins + "В / " + entry.draws + "Н / " + entry.losses + "П";
+        card.appendChild(text);
+        if (key === "bots") {
+          const reset = document.createElement("button");
+          reset.textContent = "Скинути";
+          reset.onclick = () => {
+            if (!window.confirm("Скинути обидва рейтинги та записи?")) return;
+            writeStorage(RATING_KEY, DEFAULT_RATINGS());
+            renderRatings();
+          };
+          card.appendChild(reset);
+        }
+        wrap.appendChild(card);
+      });
+    }
+
+    function renderHistory() {
+      const wrap = document.getElementById("history");
+      wrap.innerHTML = "";
+      const entries = readStorage(HISTORY_KEY, []);
+      if (!Array.isArray(entries)) {
+        showStatus("Список партій пошкоджений і не може бути прочитаний.");
+        return;
+      }
+      if (!entries.length) {
+        const empty = document.createElement("div");
+        empty.className = "muted";
+        empty.textContent = "Завершених партій поки немає.";
+        wrap.appendChild(empty);
+        return;
+      }
+      entries.forEach((entry) => {
+        const button = document.createElement("button");
+        const date = new Date(entry.date).toLocaleDateString("uk-UA");
+        button.textContent = date + " · " + (entry.mode === "bot" ? "Бот " + entry.opponentElo : "Друг") +
+          " · " + entry.result;
+        button.onclick = () => {
+          document.getElementById("pgnInput").value = entry.pgn;
+          setActiveView("analysis");
+          loadPgn(entry.pgn, true);
+        };
+        wrap.appendChild(button);
+      });
+    }
+
+    function gameResultText(result) {
+      if (result === "1-0") return "Перемога білих";
+      if (result === "0-1") return "Перемога чорних";
+      return "Нічия";
+    }
+
+    function buildPgn(result, endIndex) {
+      const currentGame = game;
+      const whiteName = currentGame ? currentGame.whiteName : "Білі";
+      const blackName = currentGame ? currentGame.blackName : "Чорні";
+      const whiteElo = currentGame ? currentGame.whiteElo : 500;
+      const blackElo = currentGame ? currentGame.blackElo : 500;
+      const headers = [
+        '[Event "StrangeFish"]',
+        '[White "' + String(whiteName).replace(/["\\\r\n]/g, "") + '"]',
+        '[Black "' + String(blackName).replace(/["\\\r\n]/g, "") + '"]',
+        '[WhiteElo "' + whiteElo + '"]',
+        '[BlackElo "' + blackElo + '"]',
+        '[Result "' + result + '"]'
+      ];
+      const moves = [];
+      const lastMove = Number.isInteger(endIndex) ? Math.min(endIndex, states.length - 1) : states.length - 1;
+      for (let i = 1; i <= lastMove; i++) {
+        if (i % 2 === 1) moves.push(Math.ceil(i / 2) + ".");
+        moves.push(states[i].san + (states[i].badge ? " {" + states[i].badge + "}" : ""));
+      }
+      return headers.join("\n") + "\n\n" + moves.join(" ") + (moves.length ? " " : "") + result;
+    }
+
+    function getOutcome() {
+      const pos = states[current].pos;
+      if (genMoves(pos).length) return null;
+      if (inCheck(pos.b, pos.turn)) return pos.turn === "w" ? "0-1" : "1-0";
+      return "1/2-1/2";
+    }
+
+    function updateGameInfo() {
+      const info = document.getElementById("gameInfo");
+      if (!game) {
+        info.textContent = "Оберіть суперника та почніть партію.";
+        return;
+      }
+      if (game.finished) {
+        info.textContent = gameResultText(game.result) + (game.finishReason ? " · " + game.finishReason : "");
+        return;
+      }
+      const side = states[current].pos.turn === "w" ? "білих" : "чорних";
+      const opponent = game.mode === "bot" ? "бот " + game.botElo + " Elo" : "друг за посиланням";
+      info.textContent = "Гра проти: " + opponent + " · Хід " + side +
+        (game.mode === "friend" ? " · Ваш колір: " + (game.playerColor === "w" ? "білі" : "чорні") : "");
+    }
+
+    function saveFinishedGame(result) {
+      const entries = readStorage(HISTORY_KEY, []);
+      if (!Array.isArray(entries)) {
+        showStatus("Не вдалося додати партію: список історії пошкоджений.");
+        return;
+      }
+      if (entries.some((entry) => entry.id === game.id)) return;
+      const opponentElo = game.mode === "bot" ? game.botElo : game.friendElo;
+      entries.unshift({
+        id: game.id,
+        date: new Date().toISOString(),
+        mode: game.mode,
+        opponentElo,
+        result,
+        pgn: buildPgn(result)
+      });
+      writeStorage(HISTORY_KEY, entries.slice(0, 50));
+    }
+
+    function updateRating(result) {
+      const data = getRatings();
+      if (data.appliedGameIds.includes(game.id)) return;
+      const category = game.mode === "bot" ? "bots" : "friends";
+      const entry = data[category];
+      const opponentElo = game.mode === "bot" ? game.botElo : game.friendElo;
+      const score = result === "1/2-1/2" ? 0.5 :
+        (result === (game.playerColor === "w" ? "1-0" : "0-1") ? 1 : 0);
+      const expected = 1 / (1 + Math.pow(10, (opponentElo - entry.rating) / 400));
+      entry.rating = Math.round(entry.rating + 32 * (score - expected));
+      if (score === 1) entry.wins++;
+      else if (score === 0.5) entry.draws++;
+      else entry.losses++;
+      data.appliedGameIds.push(game.id);
+      writeStorage(RATING_KEY, data);
+      renderRatings();
+    }
+
+    function finishGame(result, reason) {
+      if (!game || game.finished) return;
+      states = states.slice(0, current + 1);
+      current = states.length - 1;
+      game.finished = true;
+      game.result = result;
+      game.finishReason = reason;
+      saveFinishedGame(result);
+      updateRating(result);
+      const pgn = buildPgn(result);
+      document.getElementById("pgnInput").value = pgn;
+      try {
+        states = analyzePGN(pgn);
+        current = states.length - 1;
+        selectedSquare = null;
+        renderMoves();
+        renderBoard();
+        setActiveView("analysis");
+      } catch (err) {
+        showStatus("Партію збережено, але аналіз не вдався: " + err.message);
+      }
+      renderHistory();
+      updateGameInfo();
+      document.getElementById("botStatus").textContent = "Партію автоматично відкрито в аналізаторі.";
+      showStatus("Партію завершено: " + gameResultText(result) + ". Усі ходи оцінено значками.");
+    }
+
+    function afterLiveMove() {
+      renderMoves();
+      renderBoard();
+      updateGameInfo();
+      const result = getOutcome();
+      if (result) {
+        finishGame(result, result === "1/2-1/2" ? "пат" : "мат");
+        return;
+      }
+      if (game.mode === "bot" && states[current].pos.turn === game.botColor) {
+        document.getElementById("botStatus").textContent = "Бот обмірковує хід…";
+        window.setTimeout(playBotMove, 40);
+      } else {
+        document.getElementById("botStatus").textContent = game.mode === "friend"
+          ? "Після вашого ходу скопіюйте посилання й надішліть його супернику."
+          : "";
+      }
+    }
+
+    function botSettings(elo) {
+      const settings = {
+        400: { depth: 1, topN: 10, noise: 210 },
+        600: { depth: 1, topN: 8, noise: 155 },
+        800: { depth: 2, topN: 6, noise: 110 },
+        1000: { depth: 2, topN: 3, noise: 65 },
+        1200: { depth: 3, topN: 2, noise: 32 }
+      };
+      return settings[elo] || settings[800];
+    }
+
+    function playBotMove() {
+      if (!game || game.finished || game.mode !== "bot" ||
+          states[current].pos.turn !== game.botColor || current !== states.length - 1) return;
+      const pos = states[current].pos;
+      const settings = botSettings(game.botElo);
+      searchTT.clear();
+      const ranked = genMoves(pos).map((move) => ({
+        move,
+        score: -search(makeMove(pos, move), settings.depth - 1, -30000, 30000)
+      })).sort((a, b) => b.score - a.score);
+      if (!ranked.length) {
+        const result = inCheck(pos.b, pos.turn) ? (pos.turn === "w" ? "0-1" : "1-0") : "1/2-1/2";
+        finishGame(result, result === "1/2-1/2" ? "пат" : "мат");
+        return;
+      }
+      const candidates = ranked.slice(0, Math.min(settings.topN, ranked.length));
+      candidates.forEach((candidate) => {
+        candidate.noisyScore = candidate.score + (Math.random() * 2 - 1) * settings.noise;
+      });
+      candidates.sort((a, b) => b.noisyScore - a.noisyScore);
+      const move = candidates[0].move;
+      game.botMoveInProgress = true;
+      const from = FILES[move.c1] + (move.r1 + 1);
+      const to = FILES[move.c2] + (move.r2 + 1);
+      if (moveFromBoard(from, to, move.promo)) {
+        document.getElementById("botStatus").textContent = "Бот зіграв хід.";
+      }
+      game.botMoveInProgress = false;
+    }
+
+    function newGameId() {
+      return "sf-" + Date.now().toString(36) + "-" + Math.random().toString(36).slice(2, 8);
+    }
+
+    function normalizeElo(value) {
+      if (value === null || value === undefined || value === "") return 500;
+      const number = Number(value);
+      return Number.isFinite(number) ? Math.max(100, Math.min(3000, Math.round(number))) : 500;
+    }
+
+    function startGame() {
+      const mode = document.getElementById("opponentMode").value;
+      const ratings = getRatings();
+      let color = document.getElementById("sideChoice").value;
+      if (color === "random") color = Math.random() < 0.5 ? "w" : "b";
+      const botElo = Number(document.getElementById("botElo").value);
+      const friendElo = normalizeElo(document.getElementById("friendElo").value);
+      game = {
+        id: newGameId(),
+        mode,
+        playerColor: color,
+        botColor: color === "w" ? "b" : "w",
+        botElo,
+        friendElo,
+        whiteElo: color === "w" ? ratings[mode === "bot" ? "bots" : "friends"].rating :
+          (mode === "bot" ? botElo : friendElo),
+        blackElo: color === "b" ? ratings[mode === "bot" ? "bots" : "friends"].rating :
+          (mode === "bot" ? botElo : friendElo),
+        whiteName: color === "w" ? "Ви" : (mode === "bot" ? "StrangeFish " + botElo : "Друг"),
+        blackName: color === "b" ? "Ви" : (mode === "bot" ? "StrangeFish " + botElo : "Друг"),
+        finished: false
+      };
+      const initial = startPos();
+      states = [{ b: initial.b, pos: initial, from: null, to: null, san: "Старт", badge: null }];
+      current = 0;
+      selectedSquare = null;
+      renderMoves();
+      renderBoard();
+      updateGameInfo();
+      renderRatings();
+      setActiveView("game");
+      document.getElementById("botStatus").textContent = "";
+      if (mode === "bot" && game.botColor === "w") {
+        document.getElementById("botStatus").textContent = "Бот обмірковує хід…";
+        window.setTimeout(playBotMove, 40);
+      }
+      if (mode === "friend") {
+        document.getElementById("botStatus").textContent = color === "w"
+          ? "Зробіть перший хід, потім скопіюйте посилання для суперника."
+          : "Скопіюйте початкове посилання та надішліть гравцю білими.";
+      }
+    }
+
+    function shareGameLink() {
+      if (!game || game.mode !== "friend") {
+        showStatus("Посилання доступне для партій із другом.");
+        return;
+      }
+      const nextColor = states[current].pos.turn;
+      const payload = {
+        v: 1,
+        id: game.id,
+        pgn: buildPgn(game.finished ? game.result : "*", current),
+        playerColor: nextColor,
+        whiteElo: game.whiteElo,
+        blackElo: game.blackElo,
+        whiteColor: "w",
+        blackColor: "b",
+        whiteName: game.whiteName,
+        blackName: game.blackName,
+        result: game.finished ? game.result : "*"
+      };
+      const hash = "#game=" + encodeURIComponent(JSON.stringify(payload));
+      history.replaceState(null, "", location.pathname + location.search + hash);
+      const link = location.origin + location.pathname + location.search + hash;
+      copyText(link).then(
+        () => showStatus("Посилання на поточний хід скопійовано."),
+        (err) => showStatus("Посилання створено в адресному рядку, але не скопійовано: " + err.message)
+      );
+    }
+
+    function copyText(text) {
+      if (navigator.clipboard && navigator.clipboard.writeText) return navigator.clipboard.writeText(text);
+      return new Promise((resolve, reject) => {
+        const input = document.createElement("textarea");
+        input.value = text;
+        input.style.position = "fixed";
+        input.style.opacity = "0";
+        document.body.appendChild(input);
+        input.select();
+        const copied = document.execCommand("copy");
+        input.remove();
+        if (copied) resolve();
+        else reject(new Error("Браузер не дозволив скопіювати текст."));
+      });
+    }
+
+    function loadSharedGame() {
+      const params = new URLSearchParams(location.hash.slice(1));
+      const encoded = params.get("game");
+      if (!encoded) return false;
+      try {
+        const payload = JSON.parse(encoded);
+        if (payload.v !== 1 || typeof payload.pgn !== "string" ||
+            !["w", "b"].includes(payload.playerColor) ||
+            !["*", "1-0", "0-1", "1/2-1/2"].includes(payload.result)) {
+          throw new Error("Посилання містить непідтримуваний формат партії.");
+        }
+        states = analyzePGN(payload.pgn);
+        current = states.length - 1;
+        game = {
+          id: String(payload.id || newGameId()),
+          mode: "friend",
+          playerColor: payload.playerColor,
+          friendElo: payload.playerColor === "w" ? normalizeElo(payload.blackElo) : normalizeElo(payload.whiteElo),
+          whiteElo: normalizeElo(payload.whiteElo),
+          blackElo: normalizeElo(payload.blackElo),
+          whiteName: String(payload.whiteName || "Білі"),
+          blackName: String(payload.blackName || "Чорні"),
+          finished: false
+        };
+        document.getElementById("opponentMode").value = "friend";
+        document.getElementById("opponentMode").onchange();
+        document.getElementById("sideChoice").value = game.playerColor;
+        document.getElementById("friendElo").value = game.friendElo;
+        document.getElementById("pgnInput").value = payload.pgn;
+        renderMoves();
+        renderBoard();
+        updateGameInfo();
+        renderRatings();
+        setActiveView("game");
+        if (payload.result !== "*") finishGame(payload.result, "партію отримано за посиланням");
+        else document.getElementById("botStatus").textContent = "Партію завантажено. Зробіть хід і скопіюйте нове посилання.";
+        return true;
+      } catch (err) {
+        showStatus("Не вдалося відкрити посилання: " + err.message);
+        return false;
+      }
+    }
+
+    function loadPgn(raw, openAtEnd) {
+      showStatus("Аналізую ходи…");
+      window.setTimeout(() => {
         try {
-          states = analyzePGN(document.getElementById("pgnInput").value);
-          current = 0;
+          game = null;
+          states = analyzePGN(raw);
+          current = openAtEnd ? states.length - 1 : 0;
           selectedSquare = null;
           renderMoves();
           renderBoard();
         } catch (err) {
-          status.textContent = "Помилка: " + err.message;
+          showStatus("Помилка PGN: " + err.message);
         }
       }, 15);
     }
 
-    document.getElementById("analyzeBtn").onclick = runAnalysis;
-    document.getElementById("copyBtn").onclick = () => {
-      const out = [];
-      for (let i = 1; i < states.length; i++) {
-        if (i % 2 === 1) out.push(Math.ceil(i / 2) + ".");
-        out.push(states[i].san + (states[i].badge ? " {" + states[i].badge + "}" : ""));
+    document.getElementById("gameTab").onclick = () => setActiveView("game");
+    document.getElementById("analysisTab").onclick = () => setActiveView("analysis");
+    document.getElementById("newGameBtn").onclick = startGame;
+    document.getElementById("shareBtn").onclick = shareGameLink;
+    document.getElementById("opponentMode").onchange = () => {
+      const friendMode = document.getElementById("opponentMode").value === "friend";
+      document.getElementById("botElo").parentElement.style.display = friendMode ? "none" : "flex";
+      document.getElementById("friendElo").parentElement.style.display = friendMode ? "flex" : "none";
+    };
+    document.getElementById("drawBtn").onclick = () => {
+      if (game && !game.finished && window.confirm("Підтверджуєте завершення партії нічиєю?")) {
+        finishGame("1/2-1/2", "нічия за домовленістю");
       }
-      navigator.clipboard.writeText(out.join(" "));
-      document.getElementById("status").textContent = "PGN зі значками скопійовано!";
+    };
+    document.getElementById("resignBtn").onclick = () => {
+      if (!game || game.finished) return;
+      finishGame(game.playerColor === "w" ? "0-1" : "1-0", "здача");
+    };
+    document.getElementById("analyzeBtn").onclick = () => {
+      setActiveView("analysis");
+      loadPgn(document.getElementById("pgnInput").value, false);
+    };
+    document.getElementById("copyBtn").onclick = () => {
+      const output = buildPgn("*");
+      copyText(output).then(
+        () => showStatus("PGN зі значками скопійовано!"),
+        (err) => showStatus("Не вдалося скопіювати PGN: " + err.message)
+      );
     };
     document.getElementById("firstBtn").onclick = () => { current = 0; selectedSquare = null; renderBoard(); };
     document.getElementById("prevBtn").onclick = () => { current = Math.max(0, current - 1); selectedSquare = null; renderBoard(); };
@@ -1032,13 +1637,22 @@
     document.getElementById("lastBtn").onclick = () => { current = states.length - 1; selectedSquare = null; renderBoard(); };
     document.getElementById("flipBtn").onclick = () => { flipped = !flipped; renderBoard(); };
 
-    window.addEventListener("keydown", (e) => {
-      if (e.target.tagName === "TEXTAREA") return;
-      if (e.key === "ArrowLeft") { current = Math.max(0, current - 1); selectedSquare = null; renderBoard(); }
-      if (e.key === "ArrowRight") { current = Math.min(states.length - 1, current + 1); selectedSquare = null; renderBoard(); }
+    window.addEventListener("keydown", (event) => {
+      if (event.target.tagName === "TEXTAREA") return;
+      if (event.key === "ArrowLeft") { current = Math.max(0, current - 1); selectedSquare = null; renderBoard(); }
+      if (event.key === "ArrowRight") { current = Math.min(states.length - 1, current + 1); selectedSquare = null; renderBoard(); }
     });
 
-    runAnalysis();
+    renderRatings();
+    renderHistory();
+    document.getElementById("opponentMode").onchange();
+    if (!loadSharedGame()) {
+      const initial = startPos();
+      states = [{ b: initial.b, pos: initial, from: null, to: null, san: "Старт", badge: null }];
+      current = 0;
+      renderMoves();
+      renderBoard();
+    }
   </script>
 </body>
 </html>
