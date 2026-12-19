@@ -235,6 +235,8 @@
         b[6][c] = "bp";
         b[7][c] = "b" + back[c];
       }
+
+      }
       return {
         b,
         turn: "w",
@@ -328,10 +330,13 @@
       return isAttacked(b, k[0], k[1], opp(color));
     }
     function makeMove(pos, mv) {
+    function makeMove(pos, mv) {
       const np = clonePos(pos);
       const pc = np.b[mv.r1][mv.c1];
+      if (!pc) throw new Error("Порожня клітинка: r=" + mv.r1 + " c=" + mv.c1);
       const color = pc[0];
       const type = pc[1];
+;
       np.ep = null;
 
       if (mv.castle === "K") {
@@ -706,9 +711,12 @@
       });
       return list;
     }
-    function renderBoard() {
+     function renderBoard() {
+      const st = states[current];
+      if (!st) return;
       const boardEl = document.getElementById("board");
       boardEl.innerHTML = "";
+
       const st = states[current];
       const rows = flipped ? BASE_ORDER.slice() : BASE_ORDER.slice().reverse();
       const cols = flipped ? BASE_ORDER.slice().reverse() : BASE_ORDER.slice();
