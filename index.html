@@ -42,7 +42,11 @@
       justify-content: center;
       font-size: clamp(28px, 8.5vw, 46px);
       line-height: 1;
+      touch-action: manipulation;
+      cursor: pointer;
     }
+    .sq.selected { box-shadow: inset 0 0 0 4px #f6d365; }
+    .sq span[draggable="true"] { cursor: grab; }
     .light { background: #ebecd0; color: #111; }
     .dark { background: #739552; color: #111; }
     .last-light { background: #f5f682; }
@@ -169,6 +173,7 @@
       <button id="flipBtn">Перевернути</button>
     </div>
     <div id="status" class="status">Готово до аналізу</div>
+    <div class="status">Перетягніть фігуру або торкніться фігури й клітинки призначення</div>
   </div>
 
   <div class="panel">
@@ -225,6 +230,8 @@
     let states = [];
     let current = 0;
     let flipped = false;
+    let selectedSquare = null;
+    let suppressClick = false;
 
         function startPos() {
       const b = Array.from({ length: 8 }, () => Array(8).fill(null));
@@ -696,13 +703,14 @@
       }
 
       let pos = startPos();
-      const list = [{ b: pos.b, from: null, to: null, san: "Старт", badge: null }];
+      const list = [{ b: pos.b, pos: clonePos(pos), from: null, to: null, san: "Старт", badge: null }];
       tokens.forEach((tk, idx) => {
         const mv = findSanMove(pos, tk.san);
         const badge = classifyMove(pos, mv, tk.san, idx, tk.manual);
         pos = makeMove(pos, mv);
         list.push({
           b: pos.b,
+          pos: clonePos(pos),
           from: FILES[mv.c1] + (mv.r1 + 1),
           to: FILES[mv.c2] + (mv.r2 + 1),
           san: tk.san,
@@ -710,6 +718,72 @@
         });
       });
       return list;
+    }
+
+    function moveFromBoard(from, to) {
+      const pos = states[current].pos;
+      const fromCol = FILES.indexOf(from[0]);
+      const fromRow = Number(from[1]) - 1;
+      const toCol = FILES.indexOf(to[0]);
+      const toRow = Number(to[1]) - 1;
+      const legalMoves = genMoves(pos);
+      let candidates = legalMoves.filter((mv) =>
+        mv.r1 === fromRow && mv.c1 === fromCol && mv.r2 === toRow && mv.c2 === toCol
+      );
+      if (!candidates.length) return false;
+
+      let move = candidates[0];
+      if (candidates.length > 1) {
+        const choice = window.prompt("Оберіть фігуру для перетворення: Q, R, B або N", "Q");
+        const promo = (choice || "Q").toLowerCase();
+        move = candidates.find((candidate) => candidate.promo === promo);
+        if (!move) {
+          document.getElementById("status").textContent = "Оберіть Q, R, B або N для перетворення пішака";
+          return false;
+        }
+      }
+
+      const piece = pos.b[fromRow][fromCol];
+      const capture = Boolean(pos.b[toRow][toCol]) || Boolean(move.epCap);
+      let san;
+      if (move.castle) {
+        san = move.castle === "K" ? "O-O" : "O-O-O";
+      } else {
+        let disambiguation = "";
+        const alternatives = legalMoves.filter((candidate) =>
+          candidate !== move &&
+          candidate.r2 === toRow &&
+          candidate.c2 === toCol &&
+          pos.b[candidate.r1][candidate.c1][1] === piece[1]
+        );
+        if (alternatives.length) {
+          const sameFile = alternatives.some((candidate) => candidate.c1 === fromCol);
+          const sameRank = alternatives.some((candidate) => candidate.r1 === fromRow);
+          if (!sameFile) disambiguation = FILES[fromCol];
+          else if (!sameRank) disambiguation = String(fromRow + 1);
+          else disambiguation = FILES[fromCol] + (fromRow + 1);
+        }
+        san = (piece[1] === "p" ? (capture ? FILES[fromCol] : "") : piece[1].toUpperCase() + disambiguation) +
+          (capture ? "x" : "") + to + (move.promo ? "=" + move.promo.toUpperCase() : "");
+      }
+
+      const nextPos = makeMove(pos, move);
+      const replies = genMoves(nextPos);
+      if (inCheck(nextPos.b, nextPos.turn)) san += replies.length ? "+" : "#";
+      states = states.slice(0, current + 1);
+      states.push({
+        b: nextPos.b,
+        pos: nextPos,
+        from,
+        to,
+        san,
+        badge: null
+      });
+      current++;
+      selectedSquare = null;
+      renderMoves();
+      renderBoard();
+      return true;
     }
 
       
@@ -730,14 +804,56 @@
 
           const sq = document.createElement("div");
           sq.className = "sq " + (isLast ? (isLight ? "last-light" : "last-dark") : (isLight ? "light" : "dark"));
+          if (sqName === selectedSquare) sq.classList.add("selected");
 
           const piece = st.b[rIdx][cIdx];
           if (piece) {
             const span = document.createElement("span");
             span.className = piece[0] === "w" ? "piece-w" : "piece-b";
             span.textContent = GLYPHS[piece];
+            span.draggable = piece[0] === st.pos.turn;
+            span.addEventListener("dragstart", (event) => {
+              selectedSquare = sqName;
+              suppressClick = true;
+              sq.classList.add("selected");
+              event.dataTransfer.setData("text/plain", sqName);
+            });
+            span.addEventListener("dragend", () => {
+              window.setTimeout(() => { suppressClick = false; }, 300);
+            });
             sq.appendChild(span);
           }
+
+          sq.addEventListener("dragover", (event) => event.preventDefault());
+          sq.addEventListener("drop", (event) => {
+            event.preventDefault();
+            const from = event.dataTransfer.getData("text/plain") || selectedSquare;
+            if (from && !moveFromBoard(from, sqName)) {
+              document.getElementById("status").textContent = "Нелегальний хід";
+            }
+          });
+          sq.addEventListener("click", () => {
+            if (suppressClick) {
+              suppressClick = false;
+              return;
+            }
+            if (!selectedSquare) {
+              if (st.b[rIdx][cIdx] && st.b[rIdx][cIdx][0] === st.pos.turn) {
+                selectedSquare = sqName;
+                renderBoard();
+              }
+            } else if (selectedSquare === sqName) {
+              selectedSquare = null;
+              renderBoard();
+            } else if (!moveFromBoard(selectedSquare, sqName)) {
+              if (st.b[rIdx][cIdx] && st.b[rIdx][cIdx][0] === st.pos.turn) {
+                selectedSquare = sqName;
+                renderBoard();
+              } else {
+                document.getElementById("status").textContent = "Нелегальний хід";
+              }
+            }
+          });
 
           if (sqName === st.to && st.badge && BADGE_FILES[st.badge]) {
             const img = document.createElement("img");
@@ -799,6 +915,7 @@
             }
             cell.onclick = () => {
               current = idx;
+              selectedSquare = null;
               renderBoard();
             };
           }
@@ -814,6 +931,7 @@
         try {
           states = analyzePGN(document.getElementById("pgnInput").value);
           current = 0;
+          selectedSquare = null;
           renderMoves();
           renderBoard();
         } catch (err) {
@@ -832,16 +950,16 @@
       navigator.clipboard.writeText(out.join(" "));
       document.getElementById("status").textContent = "PGN зі значками скопійовано!";
     };
-    document.getElementById("firstBtn").onclick = () => { current = 0; renderBoard(); };
-    document.getElementById("prevBtn").onclick = () => { current = Math.max(0, current - 1); renderBoard(); };
-    document.getElementById("nextBtn").onclick = () => { current = Math.min(states.length - 1, current + 1); renderBoard(); };
-    document.getElementById("lastBtn").onclick = () => { current = states.length - 1; renderBoard(); };
+    document.getElementById("firstBtn").onclick = () => { current = 0; selectedSquare = null; renderBoard(); };
+    document.getElementById("prevBtn").onclick = () => { current = Math.max(0, current - 1); selectedSquare = null; renderBoard(); };
+    document.getElementById("nextBtn").onclick = () => { current = Math.min(states.length - 1, current + 1); selectedSquare = null; renderBoard(); };
+    document.getElementById("lastBtn").onclick = () => { current = states.length - 1; selectedSquare = null; renderBoard(); };
     document.getElementById("flipBtn").onclick = () => { flipped = !flipped; renderBoard(); };
 
     window.addEventListener("keydown", (e) => {
       if (e.target.tagName === "TEXTAREA") return;
-      if (e.key === "ArrowLeft") { current = Math.max(0, current - 1); renderBoard(); }
-      if (e.key === "ArrowRight") { current = Math.min(states.length - 1, current + 1); renderBoard(); }
+      if (e.key === "ArrowLeft") { current = Math.max(0, current - 1); selectedSquare = null; renderBoard(); }
+      if (e.key === "ArrowRight") { current = Math.min(states.length - 1, current + 1); selectedSquare = null; renderBoard(); }
     });
 
     runAnalysis();
