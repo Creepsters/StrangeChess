@@ -374,6 +374,7 @@
       np.turn = opp(color);
       return np;
     }
+    }
 
     function genMoves(pos) {
       const color = pos.turn;
@@ -643,7 +644,7 @@
       if (Math.abs(deepPlayed) <= 45 && loss <= 35) return "=";
       return "+";
     }
-    }
+    
     
     function findSanMove(pos, sanRaw) {
       const san = sanRaw.replace(/[+#!?]+$/g, "");
