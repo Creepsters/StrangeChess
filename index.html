@@ -539,14 +539,18 @@
         return 0;
       }
 
-      const standPat = evalPos(pos);
-      if (standPat >= beta) return standPat;
-      if (standPat > alpha) alpha = standPat;
-      if (qDepth <= 0) return alpha;
+      const checked = inCheck(pos.b, pos.turn);
+      if (qDepth <= -4) return evalPos(pos);
+      if (!checked) {
+        const standPat = evalPos(pos);
+        if (standPat >= beta) return standPat;
+        if (standPat > alpha) alpha = standPat;
+        if (qDepth <= 0) return alpha;
+      }
 
-      const tactical = moves.filter((mv) => mv.cap || mv.promo);
+      const tactical = checked ? moves : moves.filter((mv) => mv.cap || mv.promo);
       tactical.sort((a, b) => moveScore(pos, b) - moveScore(pos, a));
-      let best = standPat;
+      let best = checked ? -999999 : evalPos(pos);
       for (const mv of tactical) {
         const sc = -quiescence(makeMove(pos, mv), -beta, -alpha, qDepth - 1);
         if (sc > best) best = sc;
@@ -709,11 +713,10 @@
       if (attacksEnemyQueen(after.b, mv.r2, mv.c2, mover) && loss >= 65 && !allowsShortMate) return "~";
       if (hangsPiece && deepPlayed <= bestScore - 220 && capVal === 0 && !mv.cap) return "--";
       if (allowsShortMate || (hangsPiece && loss >= 180)) return "?×";
-      if (bestScore >= 18500 && playedScore < 18500) return "√";
+      if (loss >= 320 && bestScore >= 320 && Math.max(playedScore, deepPlayed) < 100) return "√";
       if (loss <= 35 && secondScore <= playedScore - 220 && scored.length > 1) return ":!:";
       if (hangsPiece && deepPlayed >= bestScore - 40 && deepPlayed >= 80) return "!+";
       if (loss <= 45 && countForkTargets(after.b, mv.r2, mv.c2, mover) >= 2) return "∆";
-      if (loss >= 320 && bestScore >= 320) return "√";
       if (bestScore >= -70 && bestScore <= 90 && deepPlayed <= -190) return "≠";
       if (loss >= 260) return "--";
       if (loss >= 110) return "`";
