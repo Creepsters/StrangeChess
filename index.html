@@ -679,7 +679,7 @@
       if (!hit) throw new Error("Нелегальний хід: " + sanRaw);
       return hit;
     }
-
+      
     function analyzePGN(raw) {
       const body = raw
         .replace(/^\s*\[[^\]]*\]\s*$/gm, "")
@@ -711,6 +711,8 @@
       });
       return list;
     }
+
+      
      function renderBoard() {
       const st = states[current];
       if (!st) return;
