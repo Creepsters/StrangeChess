@@ -643,7 +643,8 @@
       if (Math.abs(deepPlayed) <= 45 && loss <= 35) return "=";
       return "+";
     }
-
+    }
+    
     function findSanMove(pos, sanRaw) {
       const san = sanRaw.replace(/[+#!?]+$/g, "");
       const legal = genMoves(pos);
@@ -678,7 +679,7 @@
       if (!hit) throw new Error("Нелегальний хід: " + sanRaw);
       return hit;
     }
-    } 
+ 
         window.analyzePGN = function(raw) {
       const body = raw
         .replace(/^\s*\[[^\]]*\]\s*$/gm, "")
