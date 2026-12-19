@@ -413,7 +413,7 @@
               } else if (pos.ep && pos.ep[0] === r1 && pos.ep[1] === nc) {
                 pseudo.push({ r1: r, c1: c, r2: r1, c2: nc, cap: true, epCap: true });
               }
-
+            }
            else if (t === "n") {
             const jumps = [[-2, -1], [-2, 1], [-1, -2], [-1, 2], [1, -2], [1, 2], [2, -1], [2, 1]];
             for (const [dr, dc] of jumps) {
