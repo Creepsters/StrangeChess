@@ -391,28 +391,29 @@
             const startR = color === "w" ? 1 : 6;
             const promoR = color === "w" ? 7 : 0;
             const r1 = r + dir;
-            if (inBounds(r1, c) && !b[r1][c]) {
+                        if (inBounds(r1, c) && !b[r1][c]) {
               if (r1 === promoR) {
-                for (const pr of ["q", "r", "b", "n"]) pseudo.push({ r1, c1: c, r2: r1, c2: c, promo: pr });
+                for (const pr of ["q", "r", "b", "n"]) pseudo.push({ r1: r, c1: c, r2: r1, c2: c, promo: pr });
               } else {
-                pseudo.push({ r1, c1: c, r2: r1, c2: c });
+                pseudo.push({ r1: r, c1: c, r2: r1, c2: c });
                 const r2 = r + 2 * dir;
-                if (r === startR && !b[r2][c]) pseudo.push({ r1, c1: c, r2: r2, c2: c });
+                if (r === startR && !b[r2][c]) pseudo.push({ r1: r, c1: c, r2: r2, c2: c });
               }
             }
+
             for (const dc of [-1, 1]) {
               const nc = c + dc;
               if (!inBounds(r1, nc)) continue;
-              if (b[r1][nc] && b[r1][nc][0] === enemy) {
+                           if (b[r1][nc] && b[r1][nc][0] === enemy) {
                 if (r1 === promoR) {
-                  for (const pr of ["q", "r", "b", "n"]) pseudo.push({ r1, c1: c, r2: r1, c2: nc, promo: pr, cap: true });
+                  for (const pr of ["q", "r", "b", "n"]) pseudo.push({ r1: r, c1: c, r2: r1, c2: nc, promo: pr, cap: true });
                 } else {
-                  pseudo.push({ r1, c1: c, r2: r1, c2: nc, cap: true });
+                  pseudo.push({ r1: r, c1: c, r2: r1, c2: nc, cap: true });
                 }
               } else if (pos.ep && pos.ep[0] === r1 && pos.ep[1] === nc) {
-                pseudo.push({ r1, c1: c, r2: r1, c2: nc, cap: true, epCap: true });
+                pseudo.push({ r1: r, c1: c, r2: r1, c2: nc, cap: true, epCap: true });
               }
-            }
+
           } else if (t === "n") {
             const jumps = [[-2, -1], [-2, 1], [-1, -2], [-1, 2], [1, -2], [1, 2], [2, -1], [2, 1]];
             for (const [dr, dc] of jumps) {
