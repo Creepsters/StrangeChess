@@ -674,7 +674,7 @@
       const mover = pos.turn;
       const after = makeMove(pos, mv);
 
-      if (plyIndex < 24 && IF_BOOK.has(clean.replace(/[+#]+/g, ""))) {
+      if (plyIndex < 10 && IF_BOOK.has(clean.replace(/[+#]+/g, ""))) {
         const quickAfter = -search(after, 1, -30000, 30000);
         if (quickAfter > -180) return "&";
       }
@@ -713,8 +713,8 @@
       if (attacksEnemyQueen(after.b, mv.r2, mv.c2, mover) && loss >= 65 && !allowsShortMate) return "~";
       if (hangsPiece && deepPlayed <= bestScore - 220 && capVal === 0 && !mv.cap) return "--";
       if (allowsShortMate || (hangsPiece && loss >= 180)) return "?×";
-      if (loss >= 320 && bestScore >= 320 && Math.max(playedScore, deepPlayed) < 100) return "√";
-      if (loss <= 35 && secondScore <= playedScore - 220 && scored.length > 1) return ":!:";
+      if (bestScore >= 400 && playedScore <= 50 && bestScore - playedScore >= 400) return "√";
+      if ((!mv.cap || inCheck(pos.b, mover)) && loss <= 35 && secondScore <= playedScore - 220 && scored.length > 1) return ":!:";
       if (hangsPiece && deepPlayed >= bestScore - 40 && deepPlayed >= 80) return "!+";
       if (loss <= 45 && countForkTargets(after.b, mv.r2, mv.c2, mover) >= 2) return "∆";
       if (bestScore >= -70 && bestScore <= 90 && deepPlayed <= -190) return "≠";
