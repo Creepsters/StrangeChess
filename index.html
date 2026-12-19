@@ -226,7 +226,7 @@
     let current = 0;
     let flipped = false;
 
-    function startPos() {
+        function startPos() {
       const b = Array.from({ length: 8 }, () => Array(8).fill(null));
       const back = ["r", "n", "b", "q", "k", "b", "n", "r"];
       for (let c = 0; c < 8; c++) {
@@ -235,7 +235,6 @@
         b[6][c] = "bp";
         b[7][c] = "b" + back[c];
       }
-
       return {
         b,
         turn: "w",
@@ -243,6 +242,7 @@
         ep: null
       };
     }
+
 
     function clonePos(p) {
       return {
