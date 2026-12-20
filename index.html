@@ -3133,5 +3133,118 @@ const eloChange = isDraw ? 0 : (isWin ? 8 : -8);
     }
   })();
 </script>
+  <script>
+  (function () {
+    const bar = document.createElement("div");
+    bar.id = "sfDrawOfferBar";
+    bar.style.cssText =
+      "display:none;width:min(92vw,512px);margin:6px auto;padding:8px 10px;" +
+      "background:#121b2b;border:1px solid #739552;border-radius:8px;" +
+      "align-items:center;gap:8px;flex-wrap:wrap;font-size:13px;color:#eef1f5;";
+    bar.innerHTML =
+      '<span id="sfDrawOfferText" style="font-weight:700;"></span>' +
+      '<button id="sfAcceptDrawBtn" type="button" style="background:#2f6f4e;color:#eef1f5;border:none;border-radius:6px;padding:6px 10px;cursor:pointer;font-weight:700;">Прийняти</button>' +
+      '<button id="sfDeclineDrawBtn" type="button" style="background:#3a404a;color:#eef1f5;border:none;border-radius:6px;padding:6px 10px;cursor:pointer;">Відхилити</button>';
+
+    const boardEl = document.getElementById("board");
+    if (boardEl && boardEl.parentElement) {
+      boardEl.insertAdjacentElement("afterend", bar);
+    } else {
+      document.body.appendChild(bar);
+    }
+
+    const textEl = document.getElementById("sfDrawOfferText");
+    const acceptBtn = document.getElementById("sfAcceptDrawBtn");
+    const declineBtn = document.getElementById("sfDeclineDrawBtn");
+
+    function getLiveRef() {
+      return typeof liveGameRef !== "undefined" ? liveGameRef : null;
+    }
+    function getLiveData() {
+      return typeof liveGameData !== "undefined" ? liveGameData : null;
+    }
+    function getMyId() {
+      return typeof queuePlayerId !== "undefined" ? queuePlayerId : null;
+    }
+
+    function isDrawButton(btn) {
+      if (!btn || btn === acceptBtn || btn === declineBtn) return false;
+      const id = (btn.id || "").toLowerCase();
+      const label = (btn.textContent || "").trim().toLowerCase();
+      return id.includes("draw") || label === "нічия" || label.includes("запропонувати нічию");
+    }
+
+    // Intercept draw clicks during online games so it sends an offer instead of ending instantly
+    document.addEventListener(
+      "click",
+      async (e) => {
+        const btn = e.target.closest("button");
+        if (!isDrawButton(btn)) return;
+        const ref = getLiveRef();
+        const data = getLiveData();
+        const myId = getMyId();
+        if (!ref || !data || !myId || data.status !== "active") return;
+
+        e.preventDefault();
+        e.stopImmediatePropagation();
+
+        if (data.drawOfferBy === myId) return;
+        await ref.update({
+          drawOfferBy: myId,
+          updatedAt: Date.now()
+        });
+      },
+      true
+    );
+
+    acceptBtn.addEventListener("click", async () => {
+      const ref = getLiveRef();
+      const data = getLiveData();
+      const myId = getMyId();
+      if (!ref || !data || !myId || data.status !== "active") return;
+      if (!data.drawOfferBy || data.drawOfferBy === myId) return;
+
+      await ref.update({
+        status: "finished",
+        result: "1/2-1/2",
+        reason: "agreement",
+        drawOfferBy: null,
+        updatedAt: Date.now()
+      });
+      if (typeof finishGame === "function") {
+        finishGame("1/2-1/2", "agreement");
+      }
+    });
+
+    declineBtn.addEventListener("click", async () => {
+      const ref = getLiveRef();
+      if (!ref) return;
+      await ref.update({
+        drawOfferBy: null,
+        updatedAt: Date.now()
+      });
+    });
+
+    // Keep the confirmation bar synced with liveGameData
+    setInterval(() => {
+      const data = getLiveData();
+      const myId = getMyId();
+      if (!data || !myId || data.status !== "active" || !data.drawOfferBy) {
+        bar.style.display = "none";
+        return;
+      }
+      bar.style.display = "flex";
+      if (data.drawOfferBy === myId) {
+        textEl.textContent = "Пропозицію нічиєї надіслано. Очікування суперника...";
+        acceptBtn.style.display = "none";
+        declineBtn.style.display = "none";
+      } else {
+        textEl.textContent = "Суперник пропонує нічию";
+        acceptBtn.style.display = "inline-block";
+        declineBtn.style.display = "inline-block";
+      }
+    }, 250);
+  })();
+</script>
 </body>
 </html>
