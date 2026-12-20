@@ -1706,18 +1706,19 @@ if (entry.timeControl == null || Number(entry.timeControl) !== Number(activeQueu
           queueButton.disabled = !searching;
           return;
         }
-        const claim = await opponentRef.transaction((entry) => {
-          if (!searching || !entry || entry.status !== "waiting" || entry.matchedGameId ||
-              entry.claimedBy || entry.claimingMatchGameId ||
-              Number(entry.timeControl) !== activeQueueTimeControl || !Number.isFinite(Number(entry.elo)) ||
-              isStaleQueueEntry(entry, Date.now())) return;
-          const older = opponent.id > queuePlayerId;
-          if (!older) return;
-          if (Date.now() - queueStartedAt < 15000 &&
-              Math.abs(Number(entry.elo) - elo) > 250) return;
-          entry.matchedGameId = gameId;
-          return entry;
-        });
+       const claim = await opponentRef.transaction((entry) => {
+  if (entry === null) return entry;
+  if (!searching || entry.status !== "waiting" || entry.matchedGameId ||
+      entry.claimedBy || entry.claimingMatchGameId ||
+      Number(entry.timeControl) !== Number(activeQueueTimeControl) || !Number.isFinite(Number(entry.elo)) ||
+      isStaleQueueEntry(entry, Date.now())) return;
+  const older = opponent.id > queuePlayerId;
+  if (!older) return;
+  if (Date.now() - queueStartedAt < 15000 &&
+      Math.abs(Number(entry.elo) - elo) > 250) return;
+  entry.matchedGameId = gameId;
+  return entry;
+});
         if (!claim.committed) {
           await ownRef.transaction((entry) => {
             if (entry && entry.claimingMatchGameId === gameId) {
@@ -1729,24 +1730,25 @@ if (entry.timeControl == null || Number(entry.timeControl) !== Number(activeQueu
           queueButton.disabled = !searching;
           return;
         }
-        await database.ref("games/" + gameId).set({
-          whiteId: queuePlayerId,
-          blackId: opponent.id,
-          whiteUid: authUser ? authUser.uid : null,
-          blackUid: opponent.entry.uid || null,
-          whiteElo: elo,
-          blackElo: Number(opponent.entry.elo),
-          whiteName: currentPlayerName(),
-          blackName: String(opponent.entry.displayName || "Суперник"),
-          timeControl: activeQueueTimeControl,
-          whiteTimeMs: activeQueueTimeControl * 1000,
-          blackTimeMs: activeQueueTimeControl * 1000,
-          clockTurn: "w",
-          clockStartedAt: Date.now(),
-          pgn: "",
-          status: "active",
-          updatedAt: Date.now()
-        });
+       const opp = (claim.snapshot && claim.snapshot.val()) || opponent.entry || {};
+await database.ref("games/" + gameId).set({
+  whiteId: queuePlayerId,
+  blackId: opponent.id,
+  whiteUid: authUser ? authUser.uid : null,
+  blackUid: opp.uid || null,
+  whiteElo: elo,
+  blackElo: Number.isFinite(Number(opp.elo)) ? Number(opp.elo) : 500,
+  whiteName: currentPlayerName(),
+  blackName: String(opp.displayName || "Суперник"),
+  timeControl: activeQueueTimeControl,
+  whiteTimeMs: activeQueueTimeControl * 1000,
+  blackTimeMs: activeQueueTimeControl * 1000,
+  clockTurn: "w",
+  clockStartedAt: Date.now(),
+  pgn: "",
+  status: "active",
+  updatedAt: Date.now()
+});
         gameCreated = true;
         claimingMatch = false;
         stopSearching();
