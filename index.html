@@ -6070,7 +6070,7 @@ const eloChange = isDraw ? 0 : (isWin ? 8 : -8);
     }
 
     // Finds the opponent's sharpest immediate reply (mate in 1 or biggest material swing)
-    function findOpponentThreat(posAfter, moverSide) {
+       function findOpponentThreat(posAfter, moverSide) {
       if (typeof genMoves !== "function" || typeof makeMove !== "function") return null;
       const replies = genMoves(posAfter);
       if (!replies.length) return null;
@@ -6094,7 +6094,16 @@ const eloChange = isDraw ? 0 : (isWin ? 8 : -8);
             toSq: sqName(rep.r2, rep.c2)
           };
         }
-        const drop = baseMat - materialBalance(afterRep.b, moverSide);
+
+        // Subtract mover's best immediate recapture so defended captures like Qxf7+ Kxf7 aren't flagged
+        let bestRecapture = materialBalance(afterRep.b, moverSide);
+        const counters = genMoves(afterRep);
+        for (let j = 0; j < counters.length; j++) {
+          const recMat = materialBalance(makeMove(afterRep, counters[j]).b, moverSide);
+          if (recMat > bestRecapture) bestRecapture = recMat;
+        }
+
+        const drop = baseMat - bestRecapture;
         if (!worst || drop > worst.loss) {
           worst = {
             mate: false,
@@ -6164,6 +6173,12 @@ const eloChange = isDraw ? 0 : (isWin ? 8 : -8);
       const sig = states.length + ":" + idx + ":" + badge;
       if (sig === lastSig) return;
       lastSig = sig;
+      
+            if (badge === "&" || badge === "~") {
+        box.style.display = "none";
+        return;
+      }
+
 
       const moverSide = prevPos.turn || (idx % 2 === 1 ? "w" : "b");
       const threat = findOpponentThreat(curPos, moverSide);
