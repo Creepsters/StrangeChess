@@ -1,5 +1,5 @@
-const CACHE = "strangechess-v1";
-const ASSETS = ["./", "./index.html", "./manifest.json", "./DefaultPng.png"];
+const CACHE = "strangechess-v2";
+const ASSETS = ["./", "./index.html", "./manifest.json", "./DefaultPng.png", "./app-icon.png"];
 
 self.addEventListener("install", (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(ASSETS)));
