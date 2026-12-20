@@ -5195,5 +5195,38 @@ const eloChange = isDraw ? 0 : (isWin ? 8 : -8);
     document.addEventListener("click", () => setTimeout(applyFilter, 120));
   })();
 </script>
+  <script>
+  (function () {
+    if (document.getElementById("sfOpenPuzzleBtn")) return;
+
+    const btn = document.createElement("button");
+    btn.id = "sfOpenPuzzleBtn";
+    btn.type = "button";
+    btn.textContent = "Задача дня";
+    btn.style.cssText =
+      "padding:6px 10px;border-radius:8px;background:#739552;color:#0f172a;" +
+      "border:1px solid #8cc865;cursor:pointer;font-size:12px;font-weight:800;";
+
+    btn.addEventListener("click", () => {
+      const profileTab = document.getElementById("profileTab");
+      if (profileTab) profileTab.click();
+      setTimeout(() => {
+        const card = document.getElementById("sfDailyPuzzleCard");
+        if (card) card.scrollIntoView({ behavior: "smooth", block: "center" });
+      }, 60);
+    });
+
+    const profileTab = document.getElementById("profileTab");
+    if (profileTab && profileTab.parentElement) {
+      profileTab.insertAdjacentElement("afterend", btn);
+    } else {
+      btn.style.position = "fixed";
+      btn.style.left = "12px";
+      btn.style.bottom = "12px";
+      btn.style.zIndex = "40";
+      document.body.appendChild(btn);
+    }
+  })();
+</script>
 </body>
 </html>
