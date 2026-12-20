@@ -3,6 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <link rel="icon" href="data:,">
   <title>PGN Аналізатор — Власні значки</title>
   <style>
     * { box-sizing: border-box; }
@@ -627,6 +628,7 @@
     let queueLastRefreshAt = 0;
     let activeQueueTimeControl = 600;
     let activeQueuePlayerId = null;
+    let activeQueueSessionId = null;
     let searching = false;
     let claimingMatch = false;
     let liveGameRef = null;
@@ -699,7 +701,8 @@
         b,
         turn: "w",
         castling: { wK: true, wQ: true, bK: true, bQ: true },
-        ep: null
+            ep: null,
+            halfmove: 0
       };
     }
 
@@ -709,7 +712,8 @@
         b: p.b.map((r) => r.slice()),
         turn: p.turn,
         castling: Object.assign({}, p.castling),
-        ep: p.ep ? p.ep.slice() : null
+        ep: p.ep ? p.ep.slice() : null,
+        halfmove: Number.isFinite(Number(p.halfmove)) ? Number(p.halfmove) : 0
       };
     }
 
@@ -795,6 +799,7 @@
       const color = pc[0];
       const type = pc[1];
       np.ep = null;
+      np.halfmove = (type === "p" || mv.cap || mv.epCap) ? 0 : np.halfmove + 1;
 
       if (mv.castle === "K") {
         np.b[mv.r1][6] = color + "k";
@@ -832,7 +837,7 @@
       np.turn = opp(color);
       return np;
     }
-    
+
 
     function genMoves(pos) {
       const color = pos.turn;
@@ -1206,8 +1211,8 @@
       if (Math.abs(deepPlayed) <= 45 && loss <= 35) return "=";
       return "+";
     }
-    
-    
+
+
     function findSanMove(pos, sanRaw) {
       const san = sanRaw.replace(/[+#!?]+$/g, "");
       const legal = genMoves(pos);
@@ -1242,12 +1247,40 @@
       if (!hit) throw new Error("Нелегальний хід: " + sanRaw);
       return hit;
     }
- 
+
         window.analyzePGN = function(raw) {
       searchTT.clear();
-      const body = raw
+          function stripVariations(text) {
+            let depth = 0;
+            let semicolonComment = false;
+            let output = "";
+            for (let i = 0; i < text.length; i++) {
+              const char = text[i];
+              if (semicolonComment) {
+                if (char === "\n" || char === "\r") semicolonComment = false;
+                continue;
+              }
+              if (char === ";" ) {
+                semicolonComment = true;
+                continue;
+              }
+              if (char === "(") {
+                depth++;
+                continue;
+              }
+              if (char === ")") {
+                if (depth > 0) depth--;
+                continue;
+              }
+              if (depth === 0) output += char;
+            }
+            return output;
+          }
+
+          const body = stripVariations(raw)
         .replace(/^\s*\[[^\]]*\]\s*$/gm, "")
-        .replace(/\d+\.(\.\.)?/g, " ");
+            .replace(/\$\d+/g, " ")
+            .replace(/\d+\.(\.\.)?/g, " ");
       const tokens = [];
       const re = /\{([^}]*)\}|[^\s{}]+/g;
       let match;
@@ -1299,16 +1332,22 @@
       if (queueTimer) window.clearInterval(queueTimer);
       queueTimer = null;
       const queuePlayerId = activeQueuePlayerId || currentQueuePlayerId();
+      const sessionId = activeQueueSessionId;
+      activeQueueSessionId = null;
       if (queueListener && queueRef) queueRef.child(queuePlayerId).off("value", queueListener);
       queueListener = null;
-      if (removeEntry && queueRef) {
+      if (queueRef && queuePlayerId) {
         const ownRef = queueRef.child(queuePlayerId);
         ownRef.onDisconnect().cancel().catch((error) => {
           showQueueError(error);
         });
-        ownRef.remove().catch((error) => {
-          showQueueError(error);
-        });
+        if (removeEntry && sessionId) {
+          ownRef.transaction((entry) => {
+            if (entry && entry.sessionId === sessionId) return null;
+          }).catch((error) => {
+            showQueueError(error);
+          });
+        }
       }
       queueButton.textContent = "Знайти суперника";
       queueButton.disabled = claimingMatch || Boolean(game && game.mode === "online" && !game.finished);
@@ -1426,6 +1465,7 @@
       const replies = genMoves(pos);
       if (!replies.length) return inCheck(pos.b, pos.turn) ? (pos.turn === "w" ? "0-1" : "1-0") : "1/2-1/2";
       if (isInsufficientMaterial(pos)) return "1/2-1/2";
+      if (pos.halfmove >= 100) return "1/2-1/2";
       const key = positionKey(pos);
       let repetitions = 1;
       for (let i = 0; i < history.length; i++) {
@@ -1760,6 +1800,10 @@ if (entry.timeControl == null || Number(entry.timeControl) !== Number(activeQueu
       const elo = currentFriendsElo();
       activeQueueTimeControl = selectedTimeControl;
       activeQueuePlayerId = authUser && authUser.uid ? authUser.uid : playerId;
+      activeQueueSessionId = window.crypto && typeof window.crypto.randomUUID === "function"
+        ? window.crypto.randomUUID()
+        : "q-" + Date.now().toString(36) + "-" + Math.random().toString(36).slice(2);
+      const sessionId = activeQueueSessionId;
       queueStartedAt = Date.now();
       queueCreatedAt = queueStartedAt;
       searching = true;
@@ -1770,11 +1814,17 @@ if (entry.timeControl == null || Number(entry.timeControl) !== Number(activeQueu
       const ownRef = queueRef.child(queuePlayerId);
       try {
         await ownRef.onDisconnect().remove();
+        if (!searching || activeQueueSessionId !== sessionId) {
+          await ownRef.onDisconnect().cancel();
+          return;
+        }
         queueNotice.textContent = "Підключення до черги...";
         const registered = await ownRef.transaction((entry) => {
+          if (!searching || activeQueueSessionId !== sessionId) return;
           if (entry && entry.status === "waiting" && !isStaleQueueEntry(entry, Date.now())) return;
           return {
             playerId: queuePlayerId,
+            sessionId,
             uid: authUser ? authUser.uid : null,
             displayName: currentPlayerName(),
             elo,
@@ -1784,6 +1834,13 @@ if (entry.timeControl == null || Number(entry.timeControl) !== Number(activeQueu
             matchedGameId: null
           };
         });
+        if (!searching || activeQueueSessionId !== sessionId) {
+          await ownRef.transaction((entry) => {
+            if (entry && entry.sessionId === sessionId) return null;
+          });
+          await ownRef.onDisconnect().cancel();
+          return;
+        }
         if (!registered.committed) {
           searching = false;
           queueButton.textContent = "Знайти суперника";
@@ -1921,13 +1978,13 @@ if (entry.timeControl == null || Number(entry.timeControl) !== Number(activeQueu
       return true;
     }
 
-      
+
          window.renderBoard = function() {
       const st = states[current];
       if (!st) return;
       const boardEl = document.getElementById("board");
       boardEl.innerHTML = "";
-       
+
       const rows = flipped ? BASE_ORDER.slice() : BASE_ORDER.slice().reverse();
       const cols = flipped ? BASE_ORDER.slice().reverse() : BASE_ORDER.slice();
 
@@ -2359,8 +2416,12 @@ if (entry.timeControl == null || Number(entry.timeControl) !== Number(activeQueu
       entries.forEach((entry) => {
         const button = document.createElement("button");
         const date = new Date(entry.date).toLocaleDateString("uk-UA");
-        button.textContent = date + " · " + (entry.mode === "bot" ? "Бот " + entry.opponentElo : "Друг") +
-          " · " + entry.result;
+        const opponent = entry.mode === "bot"
+          ? "Бот " + entry.opponentElo
+          : entry.mode === "online"
+            ? "Онлайн"
+            : "Друг";
+        button.textContent = date + " · " + opponent + " · " + entry.result;
         button.onclick = () => {
           document.getElementById("pgnInput").value = entry.pgn;
           setActiveView("analysis");
@@ -2402,9 +2463,7 @@ if (entry.timeControl == null || Number(entry.timeControl) !== Number(activeQueu
 
     function getOutcome() {
       const pos = states[current].pos;
-      if (genMoves(pos).length) return null;
-      if (inCheck(pos.b, pos.turn)) return pos.turn === "w" ? "0-1" : "1-0";
-      return "1/2-1/2";
+      return gameResultAfterMove(pos, states.slice(0, current + 1));
     }
 
     function updateGameInfo() {
@@ -2508,7 +2567,15 @@ if (entry.timeControl == null || Number(entry.timeControl) !== Number(activeQueu
       updateGameInfo();
       const result = getOutcome();
       if (result) {
-        finishGame(result, result === "1/2-1/2" ? "пат" : "мат");
+        let reason = result === "1/2-1/2" ? "нічия" : "мат";
+        if (result === "1/2-1/2") {
+          const pos = states[current].pos;
+          if (pos.halfmove >= 100) reason = "правило 50 ходів";
+          else if (isInsufficientMaterial(pos)) reason = "недостатньо матеріалу";
+          else if (!genMoves(pos).length) reason = "пат";
+          else reason = "трикратне повторення";
+        }
+        finishGame(result, reason);
         return;
       }
       if (game.mode === "bot" && states[current].pos.turn === game.botColor) {
@@ -2726,6 +2793,12 @@ if (entry.timeControl == null || Number(entry.timeControl) !== Number(activeQueu
     }
 
     function loadPgn(raw, openAtEnd) {
+      if (liveGameRef) liveGameRef.off("value");
+      liveGameRef = null;
+      liveGameData = null;
+      livePositionKey = null;
+      stopClock();
+      stopSearching();
       showStatus("Аналізую ходи…");
       window.setTimeout(() => {
         try {
