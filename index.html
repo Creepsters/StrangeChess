@@ -1133,7 +1133,8 @@
         FILES[mv.c2] + (mv.r2 + 1) + (mv.promo ? "=" + mv.promo.toUpperCase() : "");
     }
 
-    function classifyMove(pos, mv, san, plyIndex, manualBadge) {
+    function classifyMove(pos, mv, san, plyIndex, manualBadge) {\
+      
       lastGradeInfo = null;
       if (manualBadge && BADGE_FILES[manualBadge]) {
         lastGradeInfo = { manual: true };
@@ -4221,145 +4222,6 @@ const eloChange = isDraw ? 0 : (isWin ? 8 : -8);
         if (installSearchShield()) clearInterval(waitTimer);
       }, 150);
       setTimeout(() => clearInterval(waitTimer), 6000);
-    }
-  })();
-</script>
-<script>
-  (function () {
-    if (window.__sfOnDemandAnalyze) return;
-    window.__sfOnDemandAnalyze = true;
-
-    let cachedRecords = [];
-    let lastGradedIndex = -1;
-
-    function tokenizePgn(pgn) {
-      return String(pgn || "")
-        .replace(/\{[^}]*\}/g, " ")
-        .trim()
-        .split(/\s+/)
-        .filter((t) => t && !/^\d+\.+$/.test(t) && !/^(1-0|0-1|1\/2-1\/2|\*)$/.test(t));
-    }
-
-    function gradeCurrentMove() {
-      if (typeof current === "undefined" || typeof states === "undefined" || !Array.isArray(states)) {
-        return;
-      }
-      const idx = Number(current);
-      if (idx === lastGradedIndex) return;
-      lastGradedIndex = idx;
-
-      if (idx <= 0 || idx > cachedRecords.length) return;
-      const st = states[idx];
-      if (!st || st.badge) return;
-
-      const rec = cachedRecords[idx - 1];
-      if (!rec || typeof classifyMove !== "function") return;
-
-           const VAL = { p: 100, n: 320, b: 330, r: 500, q: 900, k: 0 };
-      const mover = rec.prevPos.turn;
-      const mat = (board) => {
-        let s = 0;
-        for (let r = 0; r < 8; r++) {
-          for (let c = 0; c < 8; c++) {
-            const pc = board[r] && board[r][c];
-            if (pc) s += (pc[0] === mover ? 1 : -1) * (VAL[pc[1]] || 0);
-          }
-        }
-        return s;
-      };
-      try {
-        const before = mat(rec.prevPos.b);
-        const after = mat(st.pos.b);
-        const gain = after - before;
-        let worstLoss = 0;
-        if (typeof genMoves === "function" && typeof makeMove === "function") {
-          const replies = genMoves(st.pos);
-          for (let i = 0; i < replies.length; i++) {
-            const drop = after - mat(makeMove(st.pos, replies[i]).b);
-            if (drop > worstLoss) worstLoss = drop;
-          }
-        }
-        const net = gain - worstLoss;
-        const sanStr = String(rec.san || "");
-        st.badge = sanStr.includes("#")
-          ? "!+"
-          : net <= -450
-            ? "--"
-            : net <= -200
-              ? "?×"
-              : net <= -90
-                ? "≠"
-                : sanStr.includes("+")
-                  ? "+"
-                  : gain >= 250 && worstLoss <= 100
-                    ? "√"
-                    : "=";
-      } catch (_) {}
-
-      if (typeof renderMoves === "function") renderMoves();
-      if (typeof renderBoard === "function") renderBoard();
-    }
-
-    function installOnDemand() {
-      if (
-        typeof window.analyzePGN !== "function" ||
-        typeof startPos !== "function" ||
-        typeof findSanMove !== "function" ||
-        typeof makeMove !== "function"
-      ) {
-        return false;
-      }
-
-      const rawAnalyze = window.analyzePGN;
-
-      window.analyzePGN = function (pgn) {
-        const tokens = tokenizePgn(pgn);
-        if (tokens.length === 0) return rawAnalyze(pgn);
-
-        let pos = startPos();
-        const fastStates = [
-          { pos, b: pos.b, turn: pos.turn, from: null, to: null, san: "Старт", badge: null }
-        ];
-        const records = [];
-
-        for (let i = 0; i < tokens.length; i++) {
-          const san = tokens[i];
-          const mv = findSanMove(pos, san);
-          if (!mv) break;
-          records.push({ prevPos: pos, mv, san, index: i });
-          pos = makeMove(pos, mv);
-          fastStates.push({
-            pos,
-            b: pos.b,
-            turn: pos.turn,
-            from: typeof FILES !== "undefined" ? FILES[mv.c1] + (mv.r1 + 1) : null,
-            to: typeof FILES !== "undefined" ? FILES[mv.c2] + (mv.r2 + 1) : null,
-            san,
-            badge: null
-          });
-        }
-
-        cachedRecords = records;
-        lastGradedIndex = -1;
-        setTimeout(gradeCurrentMove, 0);
-        return fastStates;
-      };
-
-      return true;
-    }
-
-    document.addEventListener("click", () => setTimeout(gradeCurrentMove, 0));
-    document.addEventListener("keyup", (e) => {
-      if (e.key === "ArrowRight" || e.key === "ArrowLeft" || e.key === "ArrowUp" || e.key === "ArrowDown") {
-        setTimeout(gradeCurrentMove, 0);
-      }
-    });
-
-    if (!installOnDemand()) {
-      const wait = setInterval(() => {
-        if (installOnDemand()) clearInterval(wait);
-      }, 200);
-      setTimeout(() => clearInterval(wait), 5000);
     }
   })();
 </script>
