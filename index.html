@@ -4116,5 +4116,108 @@ const eloChange = isDraw ? 0 : (isWin ? 8 : -8);
     renderPastList();
   })();
 </script>
+  <script>
+  (function () {
+    if (window.__sfLagShieldInstalled) return;
+    window.__sfLagShieldInstalled = true;
+
+    const scoreCache = new Map();
+    const MAX_CACHE = 4000;
+    const NODE_BUDGET_MS = 28;
+    let sliceStart = 0;
+
+    function posHash(pos, depth) {
+      if (!pos) return "";
+      if (typeof positionKey === "function") return positionKey(pos) + "|" + depth;
+      const rows = Array.isArray(pos.b)
+        ? pos.b.map((r) => (Array.isArray(r) ? r.map((c) => c || ".").join("") : "")).join("/")
+        : "";
+      return rows + "|" + (pos.turn || "w") + "|" + depth;
+    }
+
+    function quickMateScore(pos) {
+      if (typeof genMoves !== "function" || typeof makeMove !== "function" || typeof inCheck !== "function") {
+        return null;
+      }
+      const legal = genMoves(pos);
+      if (legal.length === 0) return inCheck(pos.b, pos.turn) ? -29999 : 0;
+
+      for (let i = 0; i < legal.length; i++) {
+        const next = makeMove(pos, legal[i]);
+        if (genMoves(next).length === 0 && inCheck(next.b, next.turn)) return 29998;
+      }
+
+      for (let i = 0; i < legal.length; i++) {
+        if (performance.now() - sliceStart > NODE_BUDGET_MS) return null;
+        const next = makeMove(pos, legal[i]);
+        if (!inCheck(next.b, next.turn)) continue;
+        const replies = genMoves(next);
+        if (replies.length === 0 || replies.length > 6) continue;
+        let forced = true;
+        for (let j = 0; j < replies.length; j++) {
+          const after = makeMove(next, replies[j]);
+          const counter = genMoves(after);
+          let hasM1 = false;
+          for (let k = 0; k < counter.length; k++) {
+            const end = makeMove(after, counter[k]);
+            if (genMoves(end).length === 0 && inCheck(end.b, end.turn)) {
+              hasM1 = true;
+              break;
+            }
+          }
+          if (!hasM1) {
+            forced = false;
+            break;
+          }
+        }
+        if (forced) return 29996;
+      }
+      return null;
+    }
+
+    function installSearchShield() {
+      if (typeof window.search !== "function" || window.search.__sfWrapped) return false;
+      const rawSearch = window.search;
+
+      const fastSearch = function (pos, depth, alpha, beta) {
+        const d = Math.min(2, Math.max(0, Number(depth) || 0));
+        const key = posHash(pos, d);
+        if (key && scoreCache.has(key)) return scoreCache.get(key);
+
+        if (d === Number(depth)) {
+          sliceStart = performance.now();
+          const mate = quickMateScore(pos);
+          if (mate !== null) {
+            if (key) scoreCache.set(key, mate);
+            return mate;
+          }
+        } else if (performance.now() - sliceStart > NODE_BUDGET_MS) {
+          return rawSearch(pos, 0, alpha, beta);
+        }
+
+        const val = rawSearch(pos, d, alpha, beta);
+        if (key) {
+          if (scoreCache.size >= MAX_CACHE) {
+            const firstKey = scoreCache.keys().next().value;
+            scoreCache.delete(firstKey);
+          }
+          scoreCache.set(key, val);
+        }
+        return val;
+      };
+
+      fastSearch.__sfWrapped = true;
+      window.search = fastSearch;
+      return true;
+    }
+
+    if (!installSearchShield()) {
+      const waitTimer = setInterval(() => {
+        if (installSearchShield()) clearInterval(waitTimer);
+      }, 150);
+      setTimeout(() => clearInterval(waitTimer), 6000);
+    }
+  })();
+</script>
 </body>
 </html>
