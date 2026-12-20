@@ -2527,21 +2527,25 @@ const myColor =
 const isDraw = r === "1/2-1/2";
 const isWin = !isDraw && r === (myColor === "w" ? "1-0" : "0-1");
 const eloChange = isDraw ? 0 : (isWin ? 8 : -8);
-      if (typeof firebase !== "undefined" && firebase.apps.length && firebase.auth().currentUser) {
-  firebase
-    .database()
-    .ref("users/" + firebase.auth().currentUser.uid)
-    .update({ elo: entry.elo, updatedAt: Date.now() });
-}
+  if (Number.isFinite(Number(entry.rating)) && typeof firebase !== "undefined" && firebase.apps.length && firebase.auth().currentUser) {
+    firebase
+      .database()
+      .ref("users/" + firebase.auth().currentUser.uid)
+      .update({ elo: Number(entry.rating), updatedAt: Date.now() });
+  }
 
 
-      entry.rating = Math.max(100, entry.rating + eloChange);
-      if (!data.profile) data.profile = { rating: 500, wins: 0, draws: 0, losses: 0 };
-      data.profile.rating = Math.max(100, data.profile.rating + eloChange);
-      if (isWin) {
-        entry.wins++;
-        data.profile.wins++;
-      } else if (isDraw) {
+
+
+          entry.rating = Math.max(100, entry.rating + eloChange);
+    if (!data.profile) data.profile = { rating: 500, wins: 0, draws: 0, losses: 0 };
+    data.profile.rating = Math.max(100, data.profile.rating + eloChange);
+    if (Number.isFinite(Number(entry.rating)) && typeof firebase !== "undefined" && firebase.apps.length && firebase.auth().currentUser) {
+      firebase
+        .database()
+        .ref("users/" + firebase.auth().currentUser.uid)
+        .update({ elo: Number(entry.rating), updatedAt: Date.now() });
+    } else if (isDraw) {
         entry.draws++;
         data.profile.draws++;
       } else {
@@ -4229,6 +4233,134 @@ const eloChange = isDraw ? 0 : (isWin ? 8 : -8);
   if ("serviceWorker" in navigator) {
     navigator.serviceWorker.register("./sw.js").catch(() => {});
   }
+</script>
+  <script>
+  (function () {
+    if (window.__sfArrowsReady) return;
+    window.__sfArrowsReady = true;
+
+    const boardEl = document.getElementById("board");
+    if (!boardEl) return;
+    if (getComputedStyle(boardEl).position === "static") {
+      boardEl.style.position = "relative";
+    }
+
+    const svgNS = "http://w3.org";
+    const overlay = document.createElementNS(svgNS, "svg");
+    overlay.setAttribute("viewBox", "0 0 8 8");
+    overlay.style.cssText =
+      "position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:25;";
+    boardEl.appendChild(overlay);
+
+    const arrows = new Map();
+    const circles = new Map();
+    let dragStart = null;
+
+    function pickColor(e) {
+      if (e.shiftKey) return "rgba(235, 97, 80, 0.85)";
+      if (e.altKey) return "rgba(72, 169, 230, 0.85)";
+      if (e.ctrlKey || e.metaKey) return "rgba(247, 198, 49, 0.88)";
+      return "rgba(115, 179, 82, 0.86)";
+    }
+
+    function cellFromEvent(e) {
+      const rect = boardEl.getBoundingClientRect();
+      if (!rect.width || !rect.height) return null;
+      const col = Math.floor(((e.clientX - rect.left) / rect.width) * 8);
+      const row = Math.floor(((e.clientY - rect.top) / rect.height) * 8);
+      if (col < 0 || col > 7 || row < 0 || row > 7) return null;
+      return { col, row, key: col + "," + row };
+    }
+
+    function redraw() {
+      overlay.innerHTML = "";
+
+      circles.forEach((color, key) => {
+        const [c, r] = key.split(",").map(Number);
+        const ring = document.createElementNS(svgNS, "circle");
+        ring.setAttribute("cx", String(c + 0.5));
+        ring.setAttribute("cy", String(r + 0.5));
+        ring.setAttribute("r", "0.43");
+        ring.setAttribute("fill", "none");
+        ring.setAttribute("stroke", color);
+        ring.setAttribute("stroke-width", "0.09");
+        overlay.appendChild(ring);
+      });
+
+      arrows.forEach((color, key) => {
+        const [c1, r1, c2, r2] = key.split(",").map(Number);
+        const x1 = c1 + 0.5;
+        const y1 = r1 + 0.5;
+        const x2 = c2 + 0.5;
+        const y2 = r2 + 0.5;
+        const dx = x2 - x1;
+        const dy = y2 - y1;
+        const len = Math.hypot(dx, dy);
+        if (len < 0.2) return;
+
+        const ux = dx / len;
+        const uy = dy / len;
+        const headLen = 0.34;
+        const headHalf = 0.21;
+        const shaftHalf = 0.085;
+        const px = -uy;
+        const py = ux;
+
+        const sx = x1 + ux * 0.14;
+        const sy = y1 + uy * 0.14;
+        const bx = x2 - ux * headLen;
+        const by = y2 - uy * headLen;
+
+        const pts = [
+          [sx + px * shaftHalf, sy + py * shaftHalf],
+          [bx + px * shaftHalf, by + py * shaftHalf],
+          [bx + px * headHalf, by + py * headHalf],
+          [x2, y2],
+          [bx - px * headHalf, by - py * headHalf],
+          [bx - px * shaftHalf, by - py * shaftHalf],
+          [sx - px * shaftHalf, sy - py * shaftHalf]
+        ]
+          .map((p) => p[0].toFixed(3) + "," + p[1].toFixed(3))
+          .join(" ");
+
+        const poly = document.createElementNS(svgNS, "polygon");
+        poly.setAttribute("points", pts);
+        poly.setAttribute("fill", color);
+        overlay.appendChild(poly);
+      });
+    }
+
+    boardEl.addEventListener("contextmenu", (e) => e.preventDefault());
+
+    boardEl.addEventListener("mousedown", (e) => {
+      if (e.button === 2) {
+        dragStart = cellFromEvent(e);
+      } else if (e.button === 0 && (arrows.size || circles.size)) {
+        arrows.clear();
+        circles.clear();
+        redraw();
+      }
+    });
+
+    window.addEventListener("mouseup", (e) => {
+      if (e.button !== 2 || !dragStart) return;
+      const end = cellFromEvent(e);
+      const start = dragStart;
+      dragStart = null;
+      if (!end) return;
+
+      const color = pickColor(e);
+      if (start.key === end.key) {
+        if (circles.get(start.key) === color) circles.delete(start.key);
+        else circles.set(start.key, color);
+      } else {
+        const aKey = start.col + "," + start.row + "," + end.col + "," + end.row;
+        if (arrows.get(aKey) === color) arrows.delete(aKey);
+        else arrows.set(aKey, color);
+      }
+      redraw();
+    });
+  })();
 </script>
 </body>
 </html>
