@@ -6,11 +6,19 @@
   <title>PGN Аналізатор — Власні значки</title>
   <style>
     * { box-sizing: border-box; }
+    [hidden] { display: none !important; }
     body {
       margin: 0;
       padding: 16px;
       font-family: system-ui, -apple-system, sans-serif;
-      background: #1b1d21;
+      background:
+        radial-gradient(circle at 9% 12%, #d7edff 0 1px, transparent 1.8px),
+        radial-gradient(circle at 81% 19%, #d7edff 0 1px, transparent 1.8px),
+        radial-gradient(circle at 39% 71%, #d7edff 0 1px, transparent 1.8px),
+        radial-gradient(circle at 72% 88%, #d7edff 0 1.2px, transparent 2px),
+        radial-gradient(ellipse at 18% 82%, #1769a566, transparent 34%),
+        linear-gradient(145deg, #04192c, #092b49 52%, #031427);
+      background-size: 137px 119px, 173px 151px, 199px 163px, 181px 211px, auto, auto;
       color: #eef1f5;
       display: flex;
       gap: 20px;
@@ -112,6 +120,96 @@
       flex-direction: column;
       gap: 10px;
     }
+    .menu-brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 8px 4px;
+      font-size: 19px;
+      font-weight: 800;
+      letter-spacing: -0.03em;
+    }
+    .brand-mark {
+      display: grid;
+      width: 40px;
+      height: 40px;
+      place-items: center;
+      border-radius: 10px;
+      background: linear-gradient(145deg, #73c94a, #24653e);
+      box-shadow: 0 4px 14px #0006;
+      font-size: 24px;
+    }
+    .menu-card {
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+      padding: 18px;
+      border: 1px solid #54718c99;
+      border-radius: 14px;
+      background-color: #061c32;
+      background-image:
+        radial-gradient(circle at 12% 18%, #d9efff 0 1px, transparent 1.8px),
+        radial-gradient(circle at 77% 12%, #d9efff 0 1px, transparent 1.8px),
+        radial-gradient(circle at 54% 37%, #d9efff 0 1px, transparent 1.8px),
+        radial-gradient(circle at 88% 62%, #d9efff 0 1px, transparent 1.8px),
+        radial-gradient(circle at 22% 81%, #d9efff 0 1px, transparent 1.8px),
+        linear-gradient(155deg, #082947, #061c32);
+      background-size: 87px 73px, 113px 97px, 131px 109px, 103px 127px, 149px 113px, auto;
+      box-shadow: 0 14px 36px #0006;
+    }
+    .menu-title { margin: 0; font-size: 22px; }
+    .time-options { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+    .time-option {
+      min-height: 58px;
+      border: 2px solid #ffffff20;
+      background: #ffffff10;
+      font-size: 16px;
+      font-weight: 700;
+    }
+    .time-option[aria-pressed="true"] {
+      border-color: #83c940;
+      box-shadow: 0 0 0 2px #83c94030;
+    }
+    .menu-start {
+      min-height: 62px;
+      border: 1px solid #95d458;
+      border-radius: 12px;
+      background: linear-gradient(#87c949, #5b9c37);
+      box-shadow: 0 5px 0 #37642c, 0 10px 24px #0005;
+      color: white;
+      font-size: 22px;
+      font-weight: 800;
+      text-shadow: 0 1px 2px #25441c;
+    }
+    .menu-start:hover { background: linear-gradient(#98d75a, #66a942); }
+    .menu-action {
+      min-height: 58px;
+      border: 1px solid #ffffff25;
+      border-radius: 12px;
+      background: #ffffff12;
+      font-size: 18px;
+      font-weight: 750;
+      text-align: left;
+    }
+    .menu-action:hover { background: #ffffff20; }
+    .menu-action:disabled { opacity: .55; cursor: not-allowed; }
+    .menu-details {
+      padding: 10px 12px;
+      border: 1px solid #ffffff1c;
+      border-radius: 10px;
+      background: #0002;
+    }
+    .menu-details summary { cursor: pointer; font-weight: 650; }
+    .menu-details .settings { margin-top: 12px; }
+    .menu-details .row-actions { margin-top: 10px; }
+    .queue-status {
+      min-height: 22px;
+      color: #d7e8f7;
+      font-size: 13px;
+      line-height: 1.4;
+      overflow-wrap: anywhere;
+    }
+    .board-wrap[hidden] { display: none; }
     textarea {
       width: 100%;
       height: 120px;
@@ -209,7 +307,7 @@
   </style>
 </head>
 <body>
-  <div class="board-wrap">
+  <div id="boardWrap" class="board-wrap" hidden>
     <div id="board" class="board"></div>
     <div class="controls">
       <button id="firstBtn">|&lt;</button>
@@ -229,6 +327,21 @@
       <button id="analysisTab">Аналізатор</button>
     </div>
     <section id="gameView" class="view active">
+      <header class="menu-brand"><span class="brand-mark">♞</span><span>StrangeChess</span><span aria-label="Україна">🇺🇦</span></header>
+      <section id="mainMenu" class="menu-card" aria-label="Онлайн-гра">
+        <h1 class="menu-title">Грайте онлайн</h1>
+        <div class="time-options" role="group" aria-label="Контроль часу">
+          <button type="button" class="time-option" data-time-control="600" aria-pressed="true">10 хв</button>
+          <button type="button" class="time-option" data-time-control="300" aria-pressed="false">5 хв</button>
+          <button type="button" class="time-option" data-time-control="180" aria-pressed="false">3 хв</button>
+        </div>
+        <button id="startQueueBtn" class="menu-start">Почати партію</button>
+        <button id="queueBtn" class="menu-action">🏆&nbsp; Грайте онлайн</button>
+        <button id="botGameBtn" class="menu-action">🤖&nbsp; Грати з ботами</button>
+        <div id="queueNotice" class="queue-status" role="status" aria-live="polite"></div>
+      </section>
+      <details class="menu-details">
+        <summary>Налаштування гри</summary>
       <div class="settings">
         <label>Суперник
           <select id="opponentMode">
@@ -270,19 +383,18 @@
         <button id="signOutBtn" hidden>Вийти</button>
       </div>
       <div id="accountStatus" class="muted" role="status"></div>
-      <div class="row-actions">
-        <button id="newGameBtn" class="primary">Нова партія</button>
-        <button id="queueBtn">Знайти суперника</button>
+      </details>
+      <div id="gameActions" class="row-actions" hidden>
+        <button id="newGameBtn" hidden>Нова партія</button>
         <button id="shareBtn">Копіювати посилання на хід</button>
         <button id="drawBtn">Завершити нічиєю</button>
         <button id="resignBtn">Здатися</button>
       </div>
-      <div id="queueNotice" class="muted" role="status"></div>
-      <div id="gameInfo" class="muted">Оберіть суперника та почніть партію.</div>
-      <div id="botStatus" class="muted"></div>
-      <div id="ratings"></div>
-      <div class="row-actions"><strong>Мої партії</strong></div>
-      <div id="history" class="history"></div>
+      <div id="gameInfo" class="muted" hidden>Оберіть суперника та почніть партію.</div>
+      <div id="botStatus" class="muted" hidden></div>
+      <div id="ratings" hidden></div>
+      <div id="historyHeading" class="row-actions" hidden><strong>Мої партії</strong></div>
+      <div id="history" class="history" hidden></div>
     </section>
     <section id="analysisView" class="view">
       <textarea id="pgnInput" placeholder="Встав сюди будь-який PGN із Chess.com або Lichess...">1. d4 d5 2. Nd2 Nc6 3. Ngf3 Bf5 4. e3 e6 5. a3 Qf6 6. c4 O-O-O 7. Be2 Bd6 8. c5 Be7 9. O-O g5 10. Qb3 g4 11. Ne1 Nh6 12. Ba6 Kd7 13. Bxb7 Rb8 14. Bxc6+ Kxc6 15. Qa4+ Rb5 16. Qxa7 e5 17. a4 Rb7 18. Qa6+ Rb6 19. Qa7 exd4 20. cxb6 cxb6 21. a5 b5 22. exd4 Bd7 23. Qb6# 1-0</textarea>
@@ -297,12 +409,12 @@
   <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-database-compat.js"></script>
   <script>
-   const FIREBASE_CONFIG = {
-  apiKey: "AIzaSyDGc8eJxDQ_Nys1jPL-JDHSq0P5y6hvcAs",
-  authDomain: "https://firebaseapp.com",
-  databaseURL: "https://strangechess12-default-rtdb.europe-west1.firebasedatabase.app",
-  projectId: "strangechess12"
-};
+    const FIREBASE_CONFIG = {
+      apiKey: "AIzaSyDGc8eJxDQ_Nys1jPL-JDHSq0P5y6hvcAs",
+      authDomain: "strangechess12.firebaseapp.com",
+      databaseURL: "https://strangechess12-default-rtdb.europe-west1.firebasedatabase.app",
+      projectId: "strangechess12"
+    };
 
     const BADGE_FILES = {
       "--": "01_blunder_--.png",
@@ -363,12 +475,32 @@
     const queueButton = document.getElementById("queueBtn");
     const queueNotice = document.getElementById("queueNotice");
     const PLAYER_ID_KEY = "strangechess-player-id";
+    const TIME_CONTROL_KEY = "strangechess-time-control-seconds";
     let playerId = localStorage.getItem(PLAYER_ID_KEY);
     if (!playerId) {
       playerId = window.crypto && typeof window.crypto.randomUUID === "function"
         ? window.crypto.randomUUID()
         : "p-" + Date.now().toString(36) + "-" + Math.random().toString(36).slice(2);
       localStorage.setItem(PLAYER_ID_KEY, playerId);
+    }
+    const TIME_CONTROLS = [600, 300, 180];
+    let selectedTimeControl = Number(localStorage.getItem(TIME_CONTROL_KEY));
+    if (!TIME_CONTROLS.includes(selectedTimeControl)) selectedTimeControl = 600;
+    function currentQueuePlayerId() {
+      if (activeQueuePlayerId &&
+          (searching || (game && game.mode === "online" && !game.finished))) return activeQueuePlayerId;
+      return authUser && authUser.uid ? authUser.uid : playerId;
+    }
+    function timeControlLabel(seconds = selectedTimeControl) {
+      return seconds === 600 ? "10 хв" : seconds === 300 ? "5 хв" : "3 хв";
+    }
+    function selectTimeControl(seconds) {
+      if (!TIME_CONTROLS.includes(seconds)) return;
+      selectedTimeControl = seconds;
+      localStorage.setItem(TIME_CONTROL_KEY, String(seconds));
+      document.querySelectorAll("[data-time-control]").forEach((button) => {
+        button.setAttribute("aria-pressed", String(Number(button.dataset.timeControl) === seconds));
+      });
     }
     let database = null;
     let queueRef = null;
@@ -379,6 +511,8 @@
     let queueStartedAt = 0;
     let queueCreatedAt = 0;
     let queueLastRefreshAt = 0;
+    let activeQueueTimeControl = 600;
+    let activeQueuePlayerId = null;
     let searching = false;
     let claimingMatch = false;
     let liveGameRef = null;
@@ -391,6 +525,7 @@
       try {
         if (!firebase.apps.length) firebase.initializeApp(FIREBASE_CONFIG);
       } catch (error) {
+        showQueueError(error);
         document.getElementById("accountStatus").textContent =
           "Не вдалося ініціалізувати Firebase: " + error.message;
       }
@@ -419,18 +554,16 @@
           queueRef = database.ref("queue");
         } catch (error) {
           queueNotice.textContent = "Не вдалося підключити онлайн-чергу: " + error.message;
-          queueButton.disabled = true;
+          showQueueError(error);
         }
       } else {
         queueNotice.textContent = "Встав databaseURL для онлайн-черги";
-        queueButton.disabled = true;
       }
     } else {
       document.getElementById("accountStatus").textContent = "Не вдалося завантажити Firebase";
       queueNotice.textContent = hasDatabaseUrl
         ? "Не вдалося завантажити Firebase для онлайн-черги"
         : "Встав databaseURL для онлайн-черги";
-      queueButton.disabled = true;
     }
 
         function startPos() {
@@ -1031,27 +1164,36 @@
     }
 
     function isStaleQueueEntry(entry, now) {
-      const lastSeenAt = Number(entry.lastSeenAt || entry.createdAt);
-      return !Number.isFinite(lastSeenAt) || now - lastSeenAt > 60000;
+      const timestamp = Number(entry.ts);
+      return !Number.isFinite(timestamp) || now - timestamp < 0 || now - timestamp > 60000;
+    }
+
+    function showQueueError(error) {
+      const code = error && error.code ? error.code : "unknown";
+      const message = error && error.message ? error.message : String(error || "Unknown error");
+      queueNotice.textContent = "Помилка черги — " + code + ": " + message;
     }
 
     function stopSearching(removeEntry = true) {
       searching = false;
       if (queueTimer) window.clearInterval(queueTimer);
       queueTimer = null;
-      if (queueListener && queueRef) queueRef.child(playerId).off("value", queueListener);
+      const queuePlayerId = activeQueuePlayerId || currentQueuePlayerId();
+      if (queueListener && queueRef) queueRef.child(queuePlayerId).off("value", queueListener);
       queueListener = null;
       if (removeEntry && queueRef) {
-        const ownRef = queueRef.child(playerId);
+        const ownRef = queueRef.child(queuePlayerId);
         ownRef.onDisconnect().cancel().catch((error) => {
-          queueNotice.textContent = "Помилка скасування черги: " + error.message;
+          showQueueError(error);
         });
         ownRef.remove().catch((error) => {
-          queueNotice.textContent = "Помилка виходу з черги: " + error.message;
+          showQueueError(error);
         });
       }
       queueButton.textContent = "Знайти суперника";
       queueButton.disabled = claimingMatch || Boolean(game && game.mode === "online" && !game.finished);
+      document.getElementById("startQueueBtn").disabled = searching || claimingMatch ||
+        Boolean(game && game.mode === "online" && !game.finished);
       document.getElementById("newGameBtn").disabled = searching ||
         Boolean(game && game.mode === "online" && !game.finished);
     }
@@ -1093,6 +1235,7 @@
       stopSearching();
       liveGameData = null;
       livePositionKey = null;
+      queueNotice.textContent = "Знайдено суперника!";
       liveGameRef = database.ref("games/" + gameId);
       liveGameRef.on("value", (snapshot) => {
         const data = snapshot.val();
@@ -1101,13 +1244,14 @@
           return;
         }
         liveGameData = Object.assign({ id: gameId }, data);
-        const localWhite = data.whiteId === playerId;
+        const localWhite = data.whiteId === currentQueuePlayerId();
         if (!game || game.id !== gameId) {
           game = {
             id: gameId,
             mode: "online",
             playerColor: localWhite ? "w" : "b",
             friendElo: Number(localWhite ? data.blackElo : data.whiteElo),
+            timeControl: Number(data.timeControl),
             whiteElo: Number(data.whiteElo),
             blackElo: Number(data.blackElo),
             whiteName: String(data.whiteName || (localWhite ? currentPlayerName() : "Суперник")),
@@ -1115,6 +1259,8 @@
             finished: false
           };
           setActiveView("game");
+          showGameInterface();
+          document.getElementById("boardWrap").hidden = false;
         }
         try {
           states = analyzePGN(data.pgn || "");
@@ -1133,13 +1279,14 @@
           ? (states[current].pos.turn === game.playerColor ? "Ваш хід." : "Хід суперника.")
           : "Партію автоматично відкрито в аналізаторі.";
         queueButton.disabled = data.status === "active";
+        document.getElementById("startQueueBtn").disabled = data.status === "active";
         document.getElementById("newGameBtn").disabled = data.status === "active";
         if (data.status === "finished" && !game.finished) {
           game.finishReason = data.finishReason || "онлайн-партія";
           finishGame(data.result, game.finishReason);
         }
       }, (error) => {
-        queueNotice.textContent = "Помилка синхронізації гри: " + error.message;
+        showQueueError(error);
       });
     }
 
@@ -1155,7 +1302,7 @@
         const transaction = await liveGameRef.transaction((data) => {
           if (!data || data.status !== "active" || (data.pgn || "") !== expectedPgn) return;
           const turnId = states[current].pos.turn === "w" ? data.whiteId : data.blackId;
-          if (turnId !== playerId) return;
+          if (turnId !== currentQueuePlayerId()) return;
           data.pgn = newPgn;
           data.updatedAt = Date.now();
           if (result) {
@@ -1203,27 +1350,27 @@
         const now = Date.now();
         const waitingMs = now - queueStartedAt;
         const elo = currentFriendsElo();
+        const queuePlayerId = currentQueuePlayerId();
         const candidates = [];
         snapshot.forEach((child) => {
           const entry = child.val();
-          if (!entry || child.key === playerId || entry.matchedGameId ||
-              entry.claimedBy || entry.claimingMatchGameId) return;
-          if (!Number.isFinite(entry.createdAt) || isStaleQueueEntry(entry, now)) return;
+          if (!entry || child.key === queuePlayerId || entry.status !== "waiting" ||
+              entry.matchedGameId || entry.claimedBy || entry.claimingMatchGameId) return;
+          if (Number(entry.timeControl) !== activeQueueTimeControl || isStaleQueueEntry(entry, now)) return;
           if (!Number.isFinite(Number(entry.elo))) return;
-          const older = entry.createdAt < queueCreatedAt ||
-            (entry.createdAt === queueCreatedAt && child.key < playerId);
+          const older = child.key > queuePlayerId;
           if (!older) return;
           const difference = Math.abs(Number(entry.elo) - elo);
           if (waitingMs < 15000 && difference > 250) return;
-          candidates.push({ id: child.key, entry, difference });
+          candidates.push({ id: child.key, entry, difference, ts: Number(entry.ts) });
         });
         candidates.sort((a, b) => a.difference - b.difference ||
-          a.entry.createdAt - b.entry.createdAt || a.id.localeCompare(b.id));
+          a.ts - b.ts || a.id.localeCompare(b.id));
         if (!candidates.length) return;
 
         const opponent = candidates[0];
         const gameId = "g-" + Date.now().toString(36) + "-" + Math.random().toString(36).slice(2);
-        const ownRef = queueRef.child(playerId);
+        const ownRef = queueRef.child(queuePlayerId);
         const opponentRef = queueRef.child(opponent.id);
         reservedGameId = gameId;
         reservedOwnRef = ownRef;
@@ -1231,8 +1378,9 @@
         claimingMatch = true;
         queueButton.disabled = true;
         const ownClaim = await ownRef.transaction((entry) => {
-          if (!searching || !entry || entry.matchedGameId || entry.claimedBy ||
-              entry.claimingMatchGameId || entry.createdAt !== queueCreatedAt) return;
+          if (!searching || !entry || entry.status !== "waiting" || entry.matchedGameId || entry.claimedBy ||
+              entry.claimingMatchGameId || Number(entry.timeControl) !== activeQueueTimeControl ||
+              isStaleQueueEntry(entry, Date.now())) return;
           entry.claimingMatchGameId = gameId;
           return entry;
         });
@@ -1242,11 +1390,11 @@
           return;
         }
         const claim = await opponentRef.transaction((entry) => {
-          if (!searching || !entry || entry.matchedGameId || entry.claimedBy || entry.claimingMatchGameId ||
-              !Number.isFinite(entry.createdAt) || !Number.isFinite(Number(entry.elo)) ||
+          if (!searching || !entry || entry.status !== "waiting" || entry.matchedGameId ||
+              entry.claimedBy || entry.claimingMatchGameId ||
+              Number(entry.timeControl) !== activeQueueTimeControl || !Number.isFinite(Number(entry.elo)) ||
               isStaleQueueEntry(entry, Date.now())) return;
-          const older = entry.createdAt < queueCreatedAt ||
-            (entry.createdAt === queueCreatedAt && opponent.id < playerId);
+          const older = opponent.id > queuePlayerId;
           if (!older) return;
           if (Date.now() - queueStartedAt < 15000 &&
               Math.abs(Number(entry.elo) - elo) > 250) return;
@@ -1265,7 +1413,7 @@
           return;
         }
         await database.ref("games/" + gameId).set({
-          whiteId: playerId,
+          whiteId: queuePlayerId,
           blackId: opponent.id,
           whiteUid: authUser ? authUser.uid : null,
           blackUid: opponent.entry.uid || null,
@@ -1273,6 +1421,7 @@
           blackElo: Number(opponent.entry.elo),
           whiteName: currentPlayerName(),
           blackName: String(opponent.entry.displayName || "Суперник"),
+          timeControl: activeQueueTimeControl,
           pgn: "",
           status: "active",
           updatedAt: Date.now()
@@ -1304,39 +1453,53 @@
         }
         claimingMatch = false;
         queueButton.disabled = !searching;
-        if (!queueNotice.textContent.startsWith("Помилка звільнення")) {
-          queueNotice.textContent = "Помилка пошуку суперника: " + error.message;
-        }
+        showQueueError(error);
       } finally {
         attemptMatch.running = false;
       }
     }
 
     async function startSearching() {
-      if (!database || searching || (game && game.mode === "online" && !game.finished)) return;
+      queueNotice.textContent = "Підключення до черги...";
+      if (!database || !queueRef) {
+        const error = new Error("Firebase Realtime Database не ініціалізовано.");
+        error.code = "firebase/database-unavailable";
+        showQueueError(error);
+        return;
+      }
+      if (searching || (game && game.mode === "online" && !game.finished)) {
+        queueNotice.textContent = "Онлайн-партія вже триває.";
+        return;
+      }
       if (liveGameRef) liveGameRef.off("value");
       liveGameRef = null;
       liveGameData = null;
       livePositionKey = null;
       game = null;
       const elo = currentFriendsElo();
+      activeQueueTimeControl = selectedTimeControl;
+      activeQueuePlayerId = authUser && authUser.uid ? authUser.uid : playerId;
       queueStartedAt = Date.now();
       queueCreatedAt = queueStartedAt;
       searching = true;
       queueButton.textContent = "Скасувати пошук";
       document.getElementById("newGameBtn").disabled = true;
-      queueNotice.textContent = "Шукаємо суперника...";
-      const ownRef = queueRef.child(playerId);
+      document.getElementById("startQueueBtn").disabled = true;
+      const queuePlayerId = activeQueuePlayerId;
+      const ownRef = queueRef.child(queuePlayerId);
       try {
+        await ownRef.onDisconnect().remove();
+        queueNotice.textContent = "Підключення до черги...";
         const registered = await ownRef.transaction((entry) => {
-          if (entry && !isStaleQueueEntry(entry, Date.now())) return;
+          if (entry && entry.status === "waiting" && !isStaleQueueEntry(entry, Date.now())) return;
           return {
-            playerId,
+            playerId: queuePlayerId,
             uid: authUser ? authUser.uid : null,
             displayName: currentPlayerName(),
             elo,
-            createdAt: queueCreatedAt,
-            lastSeenAt: queueCreatedAt,
+            timeControl: activeQueueTimeControl,
+            ts: queueCreatedAt,
+            status: "waiting",
             matchedGameId: null
           };
         });
@@ -1344,20 +1507,23 @@
           searching = false;
           queueButton.textContent = "Знайти суперника";
           queueButton.disabled = false;
+          document.getElementById("startQueueBtn").disabled = false;
           document.getElementById("newGameBtn").disabled = false;
           queueNotice.textContent = "Цей профіль уже шукає суперника в іншій вкладці.";
+          await ownRef.onDisconnect().cancel();
           return;
         }
-        await ownRef.onDisconnect().remove();
+        queueNotice.textContent = "У черзі (" + timeControlLabel(activeQueueTimeControl) + ")...";
         queueListener = ownRef.on("value", (snapshot) => {
           const entry = snapshot.val();
-          if (entry && entry.matchedGameId && searching) {
-            queueNotice.textContent = "Суперника знайдено!";
+          if (entry && entry.matchedGameId && searching &&
+              Number(entry.timeControl) === activeQueueTimeControl) {
+            queueNotice.textContent = "Знайдено суперника!";
             setLiveGame(entry.matchedGameId);
           }
         }, (error) => {
           stopSearching();
-          queueNotice.textContent = "Помилка черги: " + error.message;
+          showQueueError(error);
         });
         queueLastRefreshAt = queueCreatedAt;
         queueTimer = window.setInterval(() => {
@@ -1366,11 +1532,11 @@
             ownRef.update({
               uid: authUser ? authUser.uid : null,
               displayName: currentPlayerName(),
-              lastSeenAt: queueLastRefreshAt,
+              ts: queueLastRefreshAt,
               elo: currentFriendsElo()
             }).catch((error) => {
               stopSearching();
-              queueNotice.textContent = "Помилка оновлення черги: " + error.message;
+              showQueueError(error);
             });
           }
           attemptMatch();
@@ -1378,7 +1544,8 @@
         attemptMatch();
       } catch (error) {
         stopSearching();
-        queueNotice.textContent = "Помилка входу до черги: " + error.message;
+        document.getElementById("startQueueBtn").disabled = false;
+        showQueueError(error);
       }
     }
 
@@ -1654,6 +1821,12 @@
       document.getElementById("analysisView").classList.toggle("active", view === "analysis");
       document.getElementById("gameTab").classList.toggle("primary", view === "game");
       document.getElementById("analysisTab").classList.toggle("primary", view === "analysis");
+    }
+
+    function showGameInterface() {
+      ["gameInfo", "botStatus", "ratings", "historyHeading", "history", "gameActions"].forEach((id) => {
+        document.getElementById(id).hidden = false;
+      });
     }
 
     function showStatus(message) {
@@ -2087,9 +2260,13 @@
       selectedSquare = null;
       renderMoves();
       renderBoard();
+      document.getElementById("boardWrap").hidden = false;
+      showGameInterface();
       updateGameInfo();
       renderRatings();
       setActiveView("game");
+      document.getElementById("boardWrap").hidden = false;
+      document.getElementById("gameActions").hidden = false;
       document.getElementById("botStatus").textContent = "";
       if (mode === "bot" && game.botColor === "w") {
         document.getElementById("botStatus").textContent = "Бот обмірковує хід…";
@@ -2175,6 +2352,8 @@
         document.getElementById("sideChoice").value = game.playerColor;
         document.getElementById("friendElo").value = game.friendElo;
         document.getElementById("pgnInput").value = payload.pgn;
+        document.getElementById("boardWrap").hidden = false;
+        showGameInterface();
         renderMoves();
         renderBoard();
         updateGameInfo();
@@ -2195,6 +2374,7 @@
         try {
           game = null;
           states = analyzePGN(raw);
+          document.getElementById("boardWrap").hidden = false;
           current = openAtEnd ? states.length - 1 : 0;
           selectedSquare = null;
           renderMoves();
@@ -2208,6 +2388,17 @@
     document.getElementById("gameTab").onclick = () => setActiveView("game");
     document.getElementById("analysisTab").onclick = () => setActiveView("analysis");
     document.getElementById("newGameBtn").onclick = startGame;
+    document.getElementById("startQueueBtn").onclick = () => {
+      if (!searching) startSearching();
+    };
+    document.querySelectorAll("[data-time-control]").forEach((button) => {
+      button.onclick = () => selectTimeControl(Number(button.dataset.timeControl));
+    });
+    document.getElementById("botGameBtn").onclick = () => {
+      document.getElementById("opponentMode").value = "bot";
+      document.getElementById("opponentMode").onchange();
+      startGame();
+    };
     document.getElementById("createAccountBtn").onclick = createAccount;
     document.getElementById("signInBtn").onclick = signIn;
     document.getElementById("resetPasswordBtn").onclick = resetAccountPassword;
@@ -2263,6 +2454,7 @@
     });
 
     renderAccount();
+    selectTimeControl(selectedTimeControl);
     renderRatings();
     renderHistory();
     document.getElementById("opponentMode").onchange();
