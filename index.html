@@ -6003,5 +6003,212 @@ const eloChange = isDraw ? 0 : (isWin ? 8 : -8);
     }
   })();
 </script>
+  <script>
+  (function () {
+    if (window.__sfMoveExplainReady) return;
+    window.__sfMoveExplainReady = true;
+
+    const VAL = { p: 100, n: 320, b: 330, r: 500, q: 900, k: 0 };
+    const PIECE_UK = {
+      p: "пішака",
+      n: "коня",
+      b: "слона",
+      r: "туру",
+      q: "ферзя",
+      k: "короля"
+    };
+    const BAD_BADGES = new Set(["--", "?×", "≠"]);
+
+    const box = document.createElement("div");
+    box.id = "sfMoveExplainBox";
+    box.style.cssText =
+      "display:none;width:100%;box-sizing:border-box;padding:8px 10px;border-radius:8px;" +
+      "background:#0d1420;border:1px solid #2b3a55;color:#eef1f5;" +
+      "font-size:12px;line-height:1.45;flex-direction:column;gap:4px;";
+    box.innerHTML =
+      '<div id="sfExplainTitle" style="font-weight:800;color:#8cc865;"></div>' +
+      '<div id="sfExplainMissed" style="color:#fca5a5;"></div>' +
+      '<div id="sfExplainPrevent" style="color:#cbd5e1;"></div>';
+
+    const stack = document.getElementById("sfCompactTopStack");
+    const boardEl = document.getElementById("board");
+    if (stack) {
+      stack.appendChild(box);
+    } else if (boardEl && boardEl.parentElement) {
+      boardEl.insertAdjacentElement("afterend", box);
+    } else {
+      document.body.appendChild(box);
+    }
+
+    const titleEl = document.getElementById("sfExplainTitle");
+    const missedEl = document.getElementById("sfExplainMissed");
+    const preventEl = document.getElementById("sfExplainPrevent");
+
+    function sqName(r, c) {
+      return "abcdefgh"[c] + (r + 1);
+    }
+
+    function materialBalance(board, side) {
+      let sum = 0;
+      for (let r = 0; r < 8; r++) {
+        for (let c = 0; c < 8; c++) {
+          const pc = board[r] && board[r][c];
+          if (!pc) continue;
+          sum += (pc[0] === side ? 1 : -1) * (VAL[pc[1]] || 0);
+        }
+      }
+      return sum;
+    }
+
+    function safeSan(pos, mv) {
+      if (typeof moveToSan === "function") {
+        try {
+          return moveToSan(pos, mv);
+        } catch (_) {}
+      }
+      return sqName(mv.r1, mv.c1) + sqName(mv.r2, mv.c2);
+    }
+
+    // Finds the opponent's sharpest immediate reply (mate in 1 or biggest material swing)
+    function findOpponentThreat(posAfter, moverSide) {
+      if (typeof genMoves !== "function" || typeof makeMove !== "function") return null;
+      const replies = genMoves(posAfter);
+      if (!replies.length) return null;
+
+      const baseMat = materialBalance(posAfter.b, moverSide);
+      let worst = null;
+
+      for (let i = 0; i < replies.length; i++) {
+        const rep = replies[i];
+        const afterRep = makeMove(posAfter, rep);
+        const isMate =
+          typeof inCheck === "function" &&
+          inCheck(afterRep.b, afterRep.turn) &&
+          genMoves(afterRep).length === 0;
+        if (isMate) {
+          return {
+            mate: true,
+            loss: 29999,
+            san: safeSan(posAfter, rep),
+            targetPc: null,
+            toSq: sqName(rep.r2, rep.c2)
+          };
+        }
+        const drop = baseMat - materialBalance(afterRep.b, moverSide);
+        if (!worst || drop > worst.loss) {
+          worst = {
+            mate: false,
+            loss: drop,
+            san: safeSan(posAfter, rep),
+            targetPc: posAfter.b[rep.r2] && posAfter.b[rep.r2][rep.c2],
+            toSq: sqName(rep.r2, rep.c2)
+          };
+        }
+      }
+      return worst;
+    }
+
+    // Checks the position BEFORE the move to find a safer alternative (1-ply check)
+    function findPreventingMove(prevPos, playedSan, moverSide) {
+      if (typeof genMoves !== "function" || typeof makeMove !== "function") return null;
+      const legal = genMoves(prevPos);
+      const startMat = materialBalance(prevPos.b, moverSide);
+      let bestAlt = null;
+
+      for (let i = 0; i < legal.length; i++) {
+        const mv = legal[i];
+        const san = safeSan(prevPos, mv);
+        if (san === playedSan) continue;
+        const candPos = makeMove(prevPos, mv);
+        const oppThreat = findOpponentThreat(candPos, moverSide);
+        const afterGain = materialBalance(candPos.b, moverSide) - startMat;
+        const net = afterGain - (oppThreat ? Math.max(0, oppThreat.loss) : 0);
+        if (!bestAlt || net > bestAlt.net) {
+          bestAlt = { san, net, mateAllowed: Boolean(oppThreat && oppThreat.mate) };
+        }
+      }
+      return bestAlt;
+    }
+
+    let lastSig = "";
+
+    function updateExplanation() {
+      const isLive =
+        typeof liveGameData !== "undefined" && liveGameData && liveGameData.status === "active";
+      if (
+        isLive ||
+        typeof states === "undefined" ||
+        !Array.isArray(states) ||
+        typeof current === "undefined"
+      ) {
+        box.style.display = "none";
+        return;
+      }
+
+      const idx = Number(current);
+      if (idx <= 0 || idx >= states.length) {
+        box.style.display = "none";
+        return;
+      }
+
+      const prevSt = states[idx - 1];
+      const curSt = states[idx];
+      const prevPos = prevSt && (prevSt.pos || (prevSt.b ? { b: prevSt.b, turn: idx % 2 === 1 ? "w" : "b" } : null));
+      const curPos = curSt && (curSt.pos || (curSt.b ? { b: curSt.b, turn: idx % 2 === 1 ? "b" : "w" } : null));
+      if (!prevPos || !curPos || !prevPos.b || !curPos.b) {
+        box.style.display = "none";
+        return;
+      }
+
+      const badge = String(curSt.badge || "").trim();
+      const sig = states.length + ":" + idx + ":" + badge;
+      if (sig === lastSig) return;
+      lastSig = sig;
+
+      const moverSide = prevPos.turn || (idx % 2 === 1 ? "w" : "b");
+      const threat = findOpponentThreat(curPos, moverSide);
+      const isError = BAD_BADGES.has(badge) || (threat && (threat.mate || threat.loss >= 100));
+      if (!isError) {
+        box.style.display = "none";
+        return;
+      }
+
+      const moveNo = Math.ceil(idx / 2) + (moverSide === "w" ? ". " : "... ");
+      titleEl.textContent = "Розбір ходу " + moveNo + (curSt.san || "") + (badge ? " (" + badge + ")" : "");
+
+      if (threat && threat.mate) {
+        missedEl.textContent = "Що пропущено: загроза мату в 1 хід — " + threat.san + ".";
+      } else if (threat && threat.loss >= 100) {
+        const pieceWord =
+          threat.targetPc && PIECE_UK[threat.targetPc[1]]
+            ? PIECE_UK[threat.targetPc[1]] + " на " + threat.toSq
+            : "матеріал (" + (threat.loss / 100).toFixed(1) + " п.)";
+        missedEl.textContent =
+          "Що пропущено: суперник забирає " + pieceWord + " ходом " + threat.san + ".";
+      } else {
+        missedEl.textContent = "Що пропущено: позиційна або тактична неточність після цього ходу.";
+      }
+
+      const alt = findPreventingMove(prevPos, curSt.san, moverSide);
+      if (alt && !alt.mateAllowed) {
+        preventEl.textContent =
+          "Як запобігти: замість " +
+          (curSt.san || "цього ходу") +
+          " зіграй " +
+          alt.san +
+          " — це перекриває негайне взяття чи мат.";
+      } else {
+        preventEl.textContent =
+          "Як запобігти: перед ходом перевір усі шахи та незахищені фігури суперника.";
+      }
+
+      box.style.display = "flex";
+    }
+
+    document.addEventListener("click", () => setTimeout(updateExplanation, 45));
+    document.addEventListener("keyup", () => setTimeout(updateExplanation, 45));
+    setTimeout(updateExplanation, 350);
+  })();
+</script>
 </body>
 </html>
