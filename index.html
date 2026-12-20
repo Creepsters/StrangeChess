@@ -4250,8 +4250,45 @@ const eloChange = isDraw ? 0 : (isWin ? 8 : -8);
       const rec = cachedRecords[idx - 1];
       if (!rec || typeof classifyMove !== "function") return;
 
+           const VAL = { p: 100, n: 320, b: 330, r: 500, q: 900, k: 0 };
+      const mover = rec.prevPos.turn;
+      const mat = (board) => {
+        let s = 0;
+        for (let r = 0; r < 8; r++) {
+          for (let c = 0; c < 8; c++) {
+            const pc = board[r] && board[r][c];
+            if (pc) s += (pc[0] === mover ? 1 : -1) * (VAL[pc[1]] || 0);
+          }
+        }
+        return s;
+      };
       try {
-        st.badge = classifyMove(rec.prevPos, rec.mv, rec.san, rec.index, null);
+        const before = mat(rec.prevPos.b);
+        const after = mat(st.pos.b);
+        const gain = after - before;
+        let worstLoss = 0;
+        if (typeof genMoves === "function" && typeof makeMove === "function") {
+          const replies = genMoves(st.pos);
+          for (let i = 0; i < replies.length; i++) {
+            const drop = after - mat(makeMove(st.pos, replies[i]).b);
+            if (drop > worstLoss) worstLoss = drop;
+          }
+        }
+        const net = gain - worstLoss;
+        const sanStr = String(rec.san || "");
+        st.badge = sanStr.includes("#")
+          ? "!+"
+          : net <= -450
+            ? "--"
+            : net <= -200
+              ? "?×"
+              : net <= -90
+                ? "≠"
+                : sanStr.includes("+")
+                  ? "+"
+                  : gain >= 250 && worstLoss <= 100
+                    ? "√"
+                    : "=";
       } catch (_) {}
 
       if (typeof renderMoves === "function") renderMoves();
