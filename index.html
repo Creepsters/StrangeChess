@@ -1133,7 +1133,7 @@
         FILES[mv.c2] + (mv.r2 + 1) + (mv.promo ? "=" + mv.promo.toUpperCase() : "");
     }
 
-    function classifyMove(pos, mv, san, plyIndex, manualBadge) {\
+    function classifyMove(pos, mv, san, plyIndex, manualBadge) {
       
       lastGradeInfo = null;
       if (manualBadge && BADGE_FILES[manualBadge]) {
