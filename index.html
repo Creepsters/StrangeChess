@@ -3246,19 +3246,42 @@ const eloChange = isDraw ? 0 : (isWin ? 8 : -8);
     }, 250);
   })();
 </script>
-  <script>
+<script>
   (function () {
+    const oldBar = document.getElementById("sfEvalBar");
+    if (oldBar && oldBar.parentElement && oldBar.parentElement.parentElement) {
+      const oldRow = oldBar.parentElement;
+      const b = document.getElementById("board");
+      if (b) oldRow.parentElement.insertBefore(b, oldRow);
+      oldRow.remove();
+    }
+
     const boardEl = document.getElementById("board");
     if (!boardEl || !boardEl.parentElement) return;
 
+    const wrap = document.createElement("div");
+    wrap.id = "sfEvalWrap";
+    wrap.style.cssText =
+      "display:flex;flex-direction:column;gap:6px;width:fit-content;max-width:96vw;";
+
+    const controls = document.createElement("div");
+    controls.id = "sfDepthBar";
+    controls.style.cssText =
+      "display:none;align-items:center;gap:6px;flex-wrap:wrap;font-size:12px;color:#eef1f5;";
+    controls.innerHTML =
+      '<span style="font-weight:700;color:#8cc865;">StrangeFish:</span>' +
+      '<button type="button" data-sf-depth="2">Depth 2</button>' +
+      '<button type="button" data-sf-depth="3">Depth 3</button>' +
+      '<button type="button" data-sf-depth="4">Depth 4</button>' +
+      '<span id="sfDepthStatus" style="color:#94a3b8;font-size:11px;"></span>';
+
     const row = document.createElement("div");
     row.style.cssText = "display:flex;align-items:stretch;gap:8px;width:fit-content;max-width:96vw;";
-    boardEl.parentElement.insertBefore(row, boardEl);
 
     const bar = document.createElement("div");
     bar.id = "sfEvalBar";
     bar.style.cssText =
-      "display:none;position:relative;width:26px;min-height:240px;border-radius:6px;" +
+      "display:none;position:relative;width:28px;min-height:240px;border-radius:6px;" +
       "overflow:hidden;border:1px solid #2b3a55;background:#1a1e24;flex-shrink:0;" +
       "font-size:10px;font-weight:800;line-height:1;user-select:none;";
     bar.innerHTML =
@@ -3267,12 +3290,45 @@ const eloChange = isDraw ? 0 : (isWin ? 8 : -8);
       '<div id="sfEvalLabel" style="position:absolute;left:0;right:0;top:5px;' +
       'text-align:center;color:#eef1f5;z-index:2;letter-spacing:-0.3px;">0.0</div>';
 
+    boardEl.parentElement.insertBefore(wrap, boardEl);
+    wrap.appendChild(controls);
+    wrap.appendChild(row);
     row.appendChild(bar);
     row.appendChild(boardEl);
 
     const whiteFill = document.getElementById("sfEvalWhite");
     const labelEl = document.getElementById("sfEvalLabel");
+    const statusEl = document.getElementById("sfDepthStatus");
+    const depthButtons = Array.from(controls.querySelectorAll("button[data-sf-depth]"));
+
+    let selectedDepth = Number(localStorage.getItem("strangefish_eval_depth") || 2);
+    if (![2, 3, 4].includes(selectedDepth)) selectedDepth = 2;
+
     const evalCache = new Map();
+    let lastRenderSig = "";
+    let pendingToken = 0;
+
+    function styleDepthButtons() {
+      depthButtons.forEach((btn) => {
+        const active = Number(btn.dataset.sfDepth) === selectedDepth;
+        btn.style.cssText =
+          "padding:4px 9px;border-radius:6px;cursor:pointer;font-size:12px;font-weight:700;" +
+          (active
+            ? "background:#739552;color:#0f172a;border:1px solid #8cc865;"
+            : "background:#121b2b;color:#eef1f5;border:1px solid #2b3a55;");
+      });
+    }
+    styleDepthButtons();
+
+    depthButtons.forEach((btn) => {
+      btn.addEventListener("click", () => {
+        selectedDepth = Number(btn.dataset.sfDepth);
+        localStorage.setItem("strangefish_eval_depth", String(selectedDepth));
+        styleDepthButtons();
+        lastRenderSig = "";
+        tick();
+      });
+    });
 
     function isAnalysisVisible() {
       const lg = typeof liveGameData !== "undefined" ? liveGameData : null;
@@ -3281,42 +3337,41 @@ const eloChange = isDraw ? 0 : (isWin ? 8 : -8);
       return true;
     }
 
-    function getWhiteCp(pos) {
-      if (!pos) return 0;
-      const key =
-        typeof positionKey === "function"
-          ? positionKey(pos)
-          : JSON.stringify(pos.b) + pos.turn;
-      if (evalCache.has(key)) return evalCache.get(key);
-
-      let whiteCp = 0;
-      if (typeof genMoves === "function" && genMoves(pos).length === 0) {
-        const mated = typeof inCheck === "function" && inCheck(pos.b, pos.turn);
-        whiteCp = mated ? (pos.turn === "w" ? -29999 : 29999) : 0;
-      } else if (typeof search === "function") {
-        const sideScore = search(pos, 1, -30000, 30000);
-        whiteCp = pos.turn === "w" ? sideScore : -sideScore;
+    function resolvePos(st, idx) {
+      if (!st) return null;
+      if (st.pos && st.pos.b) return st.pos;
+      if (st.b) {
+        return {
+          b: st.b,
+          turn: st.turn || (idx % 2 === 0 ? "w" : "b"),
+          castling: st.castling || { K: true, Q: true, k: true, q: true },
+          ep: st.ep || null
+        };
       }
-
-      evalCache.set(key, whiteCp);
-      return whiteCp;
+      return null;
     }
 
-    function updateEvalBar() {
-      if (!isAnalysisVisible() || typeof states === "undefined" || typeof current === "undefined") {
-        bar.style.display = "none";
-        return;
-      }
-      const st = states[current];
-      if (!st || !st.pos) {
-        bar.style.display = "none";
-        return;
-      }
+    function posKey(pos, depth) {
+      const base =
+        typeof positionKey === "function"
+          ? positionKey(pos)
+          : JSON.stringify(pos.b) + "|" + pos.turn;
+      return base + "|d=" + depth;
+    }
 
-      bar.style.display = "block";
-      const cp = getWhiteCp(st.pos);
-      const isFlipped = typeof flipped !== "undefined" && Boolean(flipped);
+    function evalAtDepth(pos, depth) {
+      if (typeof genMoves === "function" && genMoves(pos).length === 0) {
+        const mated = typeof inCheck === "function" && inCheck(pos.b, pos.turn);
+        return mated ? (pos.turn === "w" ? -29999 : 29999) : 0;
+      }
+      if (typeof search === "function") {
+        const sideScore = search(pos, depth, -30000, 30000);
+        return pos.turn === "w" ? sideScore : -sideScore;
+      }
+      return 0;
+    }
 
+    function paintBar(cp, isFlipped) {
       let pct;
       let text;
       if (Math.abs(cp) >= 29000) {
@@ -3346,14 +3401,52 @@ const eloChange = isDraw ? 0 : (isWin ? 8 : -8);
       labelEl.style.color = whiteAdvantage ? "#121b2b" : "#eef1f5";
     }
 
-    const prevRender = window.renderBoard;
-    if (typeof prevRender === "function") {
-      window.renderBoard = function () {
-        prevRender();
-        updateEvalBar();
-      };
+    function tick() {
+      if (!isAnalysisVisible()) {
+        bar.style.display = "none";
+        controls.style.display = "none";
+        lastRenderSig = "hidden";
+        return;
+      }
+
+      const stList = typeof states !== "undefined" && Array.isArray(states) ? states : null;
+      const idx = typeof current !== "undefined" ? Number(current) : 0;
+      const pos = stList ? resolvePos(stList[idx], idx) : null;
+      if (!pos) {
+        bar.style.display = "none";
+        controls.style.display = "none";
+        return;
+      }
+
+      bar.style.display = "block";
+      controls.style.display = "flex";
+
+      const isFlipped = typeof flipped !== "undefined" && Boolean(flipped);
+      const key = posKey(pos, selectedDepth);
+      const sig = key + "|f=" + (isFlipped ? 1 : 0);
+      if (sig === lastRenderSig) return;
+      lastRenderSig = sig;
+
+      if (evalCache.has(key)) {
+        statusEl.textContent = "d" + selectedDepth;
+        paintBar(evalCache.get(key), isFlipped);
+        return;
+      }
+
+      const token = ++pendingToken;
+      statusEl.textContent = "Рахую d" + selectedDepth + "...";
+      setTimeout(() => {
+        if (token !== pendingToken) return;
+        const cp = evalAtDepth(pos, selectedDepth);
+        evalCache.set(key, cp);
+        if (token !== pendingToken) return;
+        statusEl.textContent = "d" + selectedDepth;
+        paintBar(cp, isFlipped);
+      }, 20);
     }
-    updateEvalBar();
+
+    setInterval(tick, 180);
+    tick();
   })();
 </script>
 </body>
