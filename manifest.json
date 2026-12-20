@@ -1,0 +1,20 @@
+{
+  "name": "StrangeChess",
+  "short_name": "StrangeChess",
+  "start_url": "./index.html",
+  "display": "standalone",
+  "background_color": "#0d1420",
+  "theme_color": "#121b2b",
+  "icons": [
+    {
+      "src": "DefaultPng.png",
+      "sizes": "192x192",
+      "type": "image/png"
+    },
+    {
+      "src": "DefaultPng.png",
+      "sizes": "512x512",
+      "type": "image/png"
+    }
+  ]
+}
