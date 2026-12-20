@@ -1630,10 +1630,10 @@ if (Number.isFinite(Number(data.whiteTimeMs)) &&
         const candidates = [];
         snapshot.forEach((child) => {
           const entry = child.val();
-         if (!entry || child.key === queuePlayerId || (entry.status && entry.status !== "waiting") ||
+        if (!entry || child.key === queuePlayerId || entry.status !== "waiting" ||
     entry.matchedGameId || entry.claimedBy || entry.claimingMatchGameId) return;
-const entryTc = entry.timeControl == null ? 300 : Number(entry.timeControl);
-if (entryTc !== Number(activeQueueTimeControl) || isStaleQueueEntry(entry, now)) return;
+if (entry.timeControl == null || Number(entry.timeControl) !== Number(activeQueueTimeControl) ||
+    isStaleQueueEntry(entry, now)) return;
           if (!Number.isFinite(Number(entry.elo))) return;
           const older = child.key > queuePlayerId;
           if (!older) return;
