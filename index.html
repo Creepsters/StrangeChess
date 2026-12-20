@@ -4363,5 +4363,837 @@ const eloChange = isDraw ? 0 : (isWin ? 8 : -8);
     });
   })();
 </script>
+  <script>
+  (function () {
+    if (window.__sfSoundReady) return;
+    window.__sfSoundReady = true;
+
+    let muted = localStorage.getItem("sf_sound_muted") === "1";
+    let audioCtx = null;
+    let lastSig = "";
+
+    function ensureCtx() {
+      if (!audioCtx) {
+        const AC = window.AudioContext || window.webkitAudioContext;
+        if (AC) audioCtx = new AC();
+      }
+      if (audioCtx && audioCtx.state === "suspended") {
+        audioCtx.resume().catch(() => {});
+      }
+      return audioCtx;
+    }
+
+    function tone(freq, endFreq, dur, type, gainVal, delay) {
+      if (muted) return;
+      const ctx = ensureCtx();
+      if (!ctx) return;
+      const t = ctx.currentTime + (delay || 0);
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = type || "triangle";
+      osc.frequency.setValueAtTime(freq, t);
+      if (endFreq && endFreq !== freq) {
+        osc.frequency.exponentialRampToValueAtTime(endFreq, t + dur);
+      }
+      gain.gain.setValueAtTime(gainVal || 0.14, t);
+      gain.gain.exponentialRampToValueAtTime(0.001, t + dur);
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start(t);
+      osc.stop(t + dur + 0.01);
+    }
+
+    function playBySan(san) {
+      const s = String(san || "");
+      if (!s || s === "Старт") return;
+      if (s.includes("#")) {
+        tone(520, 660, 0.12, "triangle", 0.15, 0);
+        tone(660, 880, 0.22, "triangle", 0.16, 0.11);
+      } else if (s.includes("+")) {
+        tone(620, 460, 0.11, "sawtooth", 0.09, 0);
+      } else if (s.startsWith("O-O")) {
+        tone(290, 210, 0.06, "triangle", 0.13, 0);
+        tone(340, 240, 0.07, "triangle", 0.13, 0.08);
+      } else if (s.includes("x")) {
+        tone(220, 95, 0.09, "square", 0.1, 0);
+      } else {
+        tone(310, 175, 0.055, "triangle", 0.12, 0);
+      }
+    }
+
+    const muteBtn = document.createElement("button");
+    muteBtn.id = "sfSoundToggle";
+    muteBtn.type = "button";
+    muteBtn.style.cssText =
+      "position:fixed;right:12px;bottom:12px;z-index:40;padding:6px 10px;border-radius:8px;" +
+      "background:#121b2b;color:#eef1f5;border:1px solid #2b3a55;cursor:pointer;font-size:12px;font-weight:700;";
+    const syncLabel = () => {
+      muteBtn.textContent = muted ? "Звук: вимк" : "Звук: увімк";
+    };
+    syncLabel();
+    muteBtn.addEventListener("click", () => {
+      muted = !muted;
+      localStorage.setItem("sf_sound_muted", muted ? "1" : "0");
+      syncLabel();
+      if (!muted) tone(440, 520, 0.07, "triangle", 0.1, 0);
+    });
+    document.body.appendChild(muteBtn);
+
+    function checkMoveChanged() {
+      if (typeof states === "undefined" || !Array.isArray(states) || typeof current === "undefined") return;
+      const idx = Number(current);
+      const st = states[idx];
+      if (!st) return;
+      const sig = states.length + ":" + idx + ":" + (st.san || "");
+      if (!lastSig) {
+        lastSig = sig;
+        return;
+      }
+      if (sig !== lastSig) {
+        lastSig = sig;
+        playBySan(st.san);
+      }
+    }
+
+    document.addEventListener("click", () => setTimeout(checkMoveChanged, 25));
+    document.addEventListener("keyup", () => setTimeout(checkMoveChanged, 25));
+    if (typeof firebase !== "undefined" && firebase.database) {
+      const origOn = firebase.database.Reference.prototype.on;
+      firebase.database.Reference.prototype.on = function (evt, cb) {
+        if (evt === "value" && typeof cb === "function") {
+          const wrapped = function () {
+            const res = cb.apply(this, arguments);
+            setTimeout(checkMoveChanged, 25);
+            return res;
+          };
+          return origOn.call(this, evt, wrapped);
+        }
+        return origOn.apply(this, arguments);
+      };
+    }
+  })();
+</script>
+<script>
+  (function () {
+    if (window.__sfRematchReady) return;
+    window.__sfRematchReady = true;
+
+    const bar = document.createElement("div");
+    bar.id = "sfRematchBar";
+    bar.style.cssText =
+      "display:none;width:min(92vw,512px);margin:6px auto;padding:8px 10px;" +
+      "background:#121b2b;border:1px solid #739552;border-radius:8px;" +
+      "align-items:center;gap:8px;flex-wrap:wrap;font-size:13px;color:#eef1f5;";
+    bar.innerHTML =
+      '<span id="sfRematchText" style="font-weight:700;">Партію завершено</span>' +
+      '<button id="sfRematchBtn" type="button" style="background:#2f6f4e;color:#eef1f5;border:none;' +
+      'border-radius:6px;padding:6px 10px;cursor:pointer;font-weight:700;">Реванш</button>';
+
+    const boardEl = document.getElementById("board");
+    if (boardEl && boardEl.parentElement) {
+      boardEl.insertAdjacentElement("afterend", bar);
+    } else {
+      document.body.appendChild(bar);
+    }
+
+    const textEl = document.getElementById("sfRematchText");
+    const btnEl = document.getElementById("sfRematchBtn");
+    let joinedGameId = "";
+
+    function ctx() {
+      return {
+        ref: typeof liveGameRef !== "undefined" ? liveGameRef : null,
+        data: typeof liveGameData !== "undefined" ? liveGameData : null,
+        myId: typeof queuePlayerId !== "undefined" ? queuePlayerId : null,
+        db: typeof firebase !== "undefined" && firebase.apps.length ? firebase.database() : null
+      };
+    }
+
+    btnEl.addEventListener("click", async () => {
+      const { ref, data, myId, db } = ctx();
+      if (!ref || !data || !myId || !db || data.status === "active") return;
+
+      if (!data.rematchOfferBy) {
+        await ref.update({ rematchOfferBy: myId, updatedAt: Date.now() });
+        return;
+      }
+
+      if (data.rematchOfferBy !== myId && !data.rematchGameId) {
+        const newId = "g-" + Date.now().toString(36) + "-" + Math.random().toString(36).slice(2, 6);
+        const tc = Number(data.timeControl) || 300;
+        await db.ref("games/" + newId).set({
+          whiteId: data.blackId || null,
+          blackId: data.whiteId || null,
+          whiteUid: data.blackUid || null,
+          blackUid: data.whiteUid || null,
+          whiteElo: Number(data.blackElo) || 500,
+          blackElo: Number(data.whiteElo) || 500,
+          whiteName: String(data.blackName || "Білі"),
+          blackName: String(data.whiteName || "Чорні"),
+          timeControl: tc,
+          whiteTimeMs: tc * 1000,
+          blackTimeMs: tc * 1000,
+          clockTurn: "w",
+          clockStartedAt: Date.now(),
+          pgn: "",
+          status: "active",
+          updatedAt: Date.now()
+        });
+        await ref.update({ rematchGameId: newId, updatedAt: Date.now() });
+      }
+    });
+
+    setInterval(() => {
+      const { data, myId } = ctx();
+      if (!data || !myId || data.status === "active") {
+        bar.style.display = "none";
+        return;
+      }
+      if (data.rematchGameId && data.rematchGameId !== joinedGameId) {
+        joinedGameId = data.rematchGameId;
+        if (typeof joinOnlineGame === "function") {
+          joinOnlineGame(data.rematchGameId);
+        } else {
+          const url = new URL(location.href);
+          url.searchParams.set("game", data.rematchGameId);
+          location.href = url.toString();
+        }
+        return;
+      }
+      bar.style.display = "flex";
+      if (!data.rematchOfferBy) {
+        textEl.textContent = "Зіграти ще раз зі зміною кольорів?";
+        btnEl.textContent = "Реванш";
+        btnEl.style.display = "inline-block";
+      } else if (data.rematchOfferBy === myId) {
+        textEl.textContent = "Запит на реванш надіслано...";
+        btnEl.style.display = "none";
+      } else {
+        textEl.textContent = "Суперник пропонує реванш (зміна кольорів)";
+        btnEl.textContent = "Прийняти реванш";
+        btnEl.style.display = "inline-block";
+      }
+    }, 650);
+  })();
+</script>
+<script>
+  (function () {
+    if (window.__sfCapturedReady) return;
+    window.__sfCapturedReady = true;
+
+    const START_COUNTS = { p: 8, n: 2, b: 2, r: 2, q: 1 };
+    const VALUES = { p: 1, n: 3, b: 3, r: 5, q: 9 };
+    const ORDER = ["q", "r", "b", "n", "p"];
+    const ICONS = {
+      wp: "♙", wn: "♘", wb: "♗", wr: "♖", wq: "♕",
+      bp: "♟", bn: "♞", bb: "♝", br: "♜", bq: "♛"
+    };
+
+    function ensureSlot(rowId, slotId) {
+      const row = document.getElementById(rowId);
+      if (!row) return null;
+      let slot = document.getElementById(slotId);
+      if (!slot) {
+        slot = document.createElement("span");
+        slot.id = slotId;
+        slot.style.cssText =
+          "font-size:12px;color:#cbd5e1;letter-spacing:0.5px;margin-left:6px;white-space:nowrap;";
+        const eloEl = row.querySelector("span");
+        if (eloEl) row.insertBefore(slot, eloEl);
+        else row.appendChild(slot);
+      }
+      return slot;
+    }
+
+    function computeCaptured(board) {
+      const onBoard = {
+        w: { p: 0, n: 0, b: 0, r: 0, q: 0 },
+        b: { p: 0, n: 0, b: 0, r: 0, q: 0 }
+      };
+      for (let r = 0; r < 8; r++) {
+        for (let c = 0; c < 8; c++) {
+          const pc = board[r] && board[r][c];
+          if (!pc || pc.length < 2) continue;
+          const side = pc[0];
+          const type = pc[1];
+          if (onBoard[side] && onBoard[side][type] != null) {
+            onBoard[side][type]++;
+          }
+        }
+      }
+
+      const whiteTook = [];
+      const blackTook = [];
+      let wMat = 0;
+      let bMat = 0;
+
+      ORDER.forEach((t) => {
+        wMat += onBoard.w[t] * VALUES[t];
+        bMat += onBoard.b[t] * VALUES[t];
+        const lostBlack = Math.max(0, START_COUNTS[t] - onBoard.b[t]);
+        const lostWhite = Math.max(0, START_COUNTS[t] - onBoard.w[t]);
+        for (let i = 0; i < lostBlack; i++) whiteTook.push(ICONS["b" + t]);
+        for (let i = 0; i < lostWhite; i++) blackTook.push(ICONS["w" + t]);
+      });
+
+      const diff = wMat - bMat;
+      return {
+        w: whiteTook.join("") + (diff > 0 ? " +" + diff : ""),
+        b: blackTook.join("") + (diff < 0 ? " +" + Math.abs(diff) : "")
+      };
+    }
+
+    let lastSig = "";
+    function updateCapturedBars() {
+      if (typeof states === "undefined" || !Array.isArray(states) || typeof current === "undefined") return;
+      const st = states[Number(current)];
+      const board = st && (st.b || (st.pos && st.pos.b));
+      if (!board) return;
+
+      const isFlipped = typeof flipped !== "undefined" && Boolean(flipped);
+      const sig = states.length + ":" + current + ":" + (isFlipped ? 1 : 0);
+      if (sig === lastSig) return;
+      lastSig = sig;
+
+      const topSlot = ensureSlot("sfTopPlayer", "sfTopCaptured");
+      const bottomSlot = ensureSlot("sfBottomPlayer", "sfBottomCaptured");
+      if (!topSlot && !bottomSlot) return;
+
+      const res = computeCaptured(board);
+      const topSide = isFlipped ? "w" : "b";
+      const bottomSide = isFlipped ? "b" : "w";
+      if (topSlot) topSlot.textContent = res[topSide];
+      if (bottomSlot) bottomSlot.textContent = res[bottomSide];
+    }
+
+    document.addEventListener("click", () => setTimeout(updateCapturedBars, 30));
+    document.addEventListener("keyup", () => setTimeout(updateCapturedBars, 30));
+    setTimeout(updateCapturedBars, 300);
+  })();
+</script>
+  <script>
+  (function () {
+    if (window.__sfPremoveReady) return;
+    window.__sfPremoveReady = true;
+
+    const boardEl = document.getElementById("board");
+    if (!boardEl) return;
+    if (getComputedStyle(boardEl).position === "static") {
+      boardEl.style.position = "relative";
+    }
+
+    const mark = document.createElement("div");
+    mark.id = "sfPremoveOverlay";
+    mark.style.cssText =
+      "display:none;position:absolute;inset:0;pointer-events:none;z-index:18;";
+    boardEl.appendChild(mark);
+
+    let firstSq = null;
+    let queued = null; // { from: "e2", to: "e4" }
+    let lastPgn = "";
+
+    function myColor() {
+      if (typeof liveGameData !== "undefined" && liveGameData && typeof queuePlayerId !== "undefined") {
+        if (liveGameData.blackId === queuePlayerId) return "b";
+        if (liveGameData.whiteId === queuePlayerId) return "w";
+      }
+      return typeof game !== "undefined" && game && game.playerColor ? game.playerColor : "w";
+    }
+
+    function isOpponentTurnOnline() {
+      const lg = typeof liveGameData !== "undefined" ? liveGameData : null;
+      if (!lg || lg.status !== "active") return false;
+      const curTurn =
+        typeof states !== "undefined" && Array.isArray(states) && states[current]
+          ? states[current].turn || (states[current].pos && states[current].pos.turn)
+          : lg.clockTurn || "w";
+      return curTurn !== myColor();
+    }
+
+    function sqFromEvent(e) {
+      const rect = boardEl.getBoundingClientRect();
+      if (!rect.width || !rect.height) return null;
+      const vx = Math.floor(((e.clientX - rect.left) / rect.width) * 8);
+      const vy = Math.floor(((e.clientY - rect.top) / rect.height) * 8);
+      if (vx < 0 || vx > 7 || vy < 0 || vy > 7) return null;
+      const isFlipped = typeof flipped !== "undefined" && Boolean(flipped);
+      const c = isFlipped ? 7 - vx : vx;
+      const r = isFlipped ? vy : 7 - vy;
+      return "abcdefgh"[c] + (r + 1);
+    }
+
+    function drawSqBox(sq, bg) {
+      const c = "abcdefgh".indexOf(sq[0]);
+      const r = Number(sq[1]) - 1;
+      const isFlipped = typeof flipped !== "undefined" && Boolean(flipped);
+      const vx = isFlipped ? 7 - c : c;
+      const vy = isFlipped ? r : 7 - r;
+      const el = document.createElement("div");
+      el.style.cssText =
+        "position:absolute;width:12.5%;height:12.5%;box-sizing:border-box;" +
+        "left:" + vx * 12.5 + "%;top:" + vy * 12.5 + "%;" +
+        "background:" + bg + ";border:2px solid rgba(235,97,80,0.9);";
+      mark.appendChild(el);
+    }
+
+    function paintPremove() {
+      mark.innerHTML = "";
+      if (!firstSq && !queued) {
+        mark.style.display = "none";
+        return;
+      }
+      mark.style.display = "block";
+      if (queued) {
+        drawSqBox(queued.from, "rgba(235,97,80,0.28)");
+        drawSqBox(queued.to, "rgba(235,97,80,0.42)");
+      } else if (firstSq) {
+        drawSqBox(firstSq, "rgba(235,97,80,0.28)");
+      }
+    }
+
+    function tryFirePremove() {
+      const lg = typeof liveGameData !== "undefined" ? liveGameData : null;
+      if (!lg || lg.status !== "active") {
+        queued = null;
+        firstSq = null;
+        lastPgn = "";
+        paintPremove();
+        return;
+      }
+      const pgn = lg.pgn || "";
+      if (pgn === lastPgn) return;
+      lastPgn = pgn;
+
+      if (!queued || isOpponentTurnOnline()) return;
+      const pending = queued;
+      queued = null;
+      firstSq = null;
+      paintPremove();
+
+      if (
+        typeof states === "undefined" ||
+        !states[current] ||
+        !states[current].pos ||
+        typeof genMoves !== "function" ||
+        typeof submitOnlineMove !== "function"
+      ) {
+        return;
+      }
+      const pos = states[current].pos;
+      const c1 = "abcdefgh".indexOf(pending.from[0]);
+      const r1 = Number(pending.from[1]) - 1;
+      const c2 = "abcdefgh".indexOf(pending.to[0]);
+      const r2 = Number(pending.to[1]) - 1;
+      const legal = genMoves(pos);
+      const match = legal.find(
+        (m) => m.c1 === c1 && m.r1 === r1 && m.c2 === c2 && m.r2 === r2 && (!m.promo || m.promo === "q")
+      );
+      if (!match) return;
+      const san =
+        typeof moveToSan === "function"
+          ? moveToSan(pos, match)
+          : pending.from + pending.to + (match.promo ? "=" + match.promo.toUpperCase() : "");
+      submitOnlineMove(match, san);
+    }
+
+    boardEl.addEventListener("mousedown", (e) => {
+      if (e.button === 2) {
+        firstSq = null;
+        queued = null;
+        paintPremove();
+        return;
+      }
+      if (e.button !== 0 || !isOpponentTurnOnline()) return;
+      const sq = sqFromEvent(e);
+      if (!sq) return;
+      if (!firstSq) {
+        queued = null;
+        firstSq = sq;
+      } else if (firstSq === sq) {
+        firstSq = null;
+        queued = null;
+      } else {
+        queued = { from: firstSq, to: sq };
+        firstSq = null;
+      }
+      paintPremove();
+    });
+
+    if (typeof firebase !== "undefined" && firebase.database) {
+      const origOn = firebase.database.Reference.prototype.on;
+      firebase.database.Reference.prototype.on = function (evt, cb) {
+        if (evt === "value" && typeof cb === "function") {
+          const wrapped = function () {
+            const res = cb.apply(this, arguments);
+            setTimeout(tryFirePremove, 20);
+            return res;
+          };
+          return origOn.call(this, evt, wrapped);
+        }
+        return origOn.apply(this, arguments);
+      };
+    }
+  })();
+</script>
+<script>
+  (function () {
+    if (window.__sfOpeningsReady) return;
+    window.__sfOpeningsReady = true;
+
+    const BOOK_BADGE = "~";
+    const OPENINGS = [
+      { name: "Ivano-Frankivsk Opening (Colle–Queen's Gambit Hybrid)", moves: ["d4", "d5", "e3", "Nf6", "Nf3", "e6", "Nbd2", "c5", "c4"] },
+      { name: "Ivano-Frankivsk Opening", moves: ["d4", "d5", "e3", "Nf6", "Nf3", "Nbd2", "c4"] },
+      { name: "Ivano-Frankivsk Opening", moves: ["d4", "e6", "e3", "Nf6", "Nf3", "Nbd2", "c4"] },
+      { name: "Colle System", moves: ["d4", "d5", "e3", "Nf6", "Nf3"] },
+      { name: "Queen's Gambit Declined", moves: ["d4", "d5", "c4", "e6"] },
+      { name: "Queen's Gambit Accepted", moves: ["d4", "d5", "c4", "dxc4"] },
+      { name: "Slav Defense", moves: ["d4", "d5", "c4", "c6"] },
+      { name: "London System", moves: ["d4", "d5", "Nf3", "Nf6", "Bf4"] },
+      { name: "Italian Game", moves: ["e4", "e5", "Nf3", "Nc6", "Bc4"] },
+      { name: "Ruy Lopez", moves: ["e4", "e5", "Nf3", "Nc6", "Bb5"] },
+      { name: "Sicilian Defense", moves: ["e4", "c5"] },
+      { name: "French Defense", moves: ["e4", "e6"] },
+      { name: "Caro-Kann Defense", moves: ["e4", "c6"] },
+      { name: "Scandinavian Defense", moves: ["e4", "d5"] }
+    ];
+
+    const stripSan = (s) => String(s || "").replace(/[+#!?]+$/g, "");
+
+    const banner = document.createElement("div");
+    banner.id = "sfOpeningBanner";
+    banner.style.cssText =
+      "display:none;width:min(92vw,512px);margin:4px auto;padding:5px 10px;" +
+      "border-radius:7px;background:#121b2b;border:1px solid #2b3a55;" +
+      "color:#cbd5e1;font-size:12px;font-weight:700;";
+
+    const boardEl = document.getElementById("board");
+    if (boardEl && boardEl.parentElement) {
+      boardEl.parentElement.insertBefore(banner, boardEl);
+    }
+
+    function matchOpening(playedSans) {
+      let best = null;
+      let matchedPlies = 0;
+      for (const op of OPENINGS) {
+        let len = 0;
+        while (len < op.moves.length && len < playedSans.length && playedSans[len] === op.moves[len]) {
+          len++;
+        }
+        if (len >= 2 && len > matchedPlies) {
+          matchedPlies = len;
+          best = op;
+        }
+      }
+      return best ? { name: best.name, matchedPlies } : null;
+    }
+
+    function refreshOpening() {
+      if (typeof states === "undefined" || !Array.isArray(states) || states.length <= 1) {
+        banner.style.display = "none";
+        return;
+      }
+      const played = states.slice(1).map((s) => stripSan(s && s.san));
+      const hit = matchOpening(played);
+      if (!hit) {
+        banner.style.display = "none";
+        return;
+      }
+      banner.style.display = "block";
+      banner.textContent = "Дебют: " + hit.name;
+
+      const isLive =
+        typeof liveGameData !== "undefined" && liveGameData && liveGameData.status === "active";
+      if (!isLive) {
+        let changed = false;
+        for (let i = 1; i <= hit.matchedPlies && i < states.length; i++) {
+          if (states[i] && states[i].badge !== BOOK_BADGE) {
+            states[i].badge = BOOK_BADGE;
+            changed = true;
+          }
+        }
+        if (changed && typeof renderMoves === "function") renderMoves();
+      }
+    }
+
+    document.addEventListener("click", () => setTimeout(refreshOpening, 35));
+    document.addEventListener("keyup", () => setTimeout(refreshOpening, 35));
+    setTimeout(refreshOpening, 300);
+  })();
+</script>
+<script>
+  (function () {
+    if (window.__sfDailyPuzzleReady) return;
+    window.__sfDailyPuzzleReady = true;
+
+    const PUZZLES = [
+      {
+        title: "Мат по останній горизонталі (1 хід)",
+        side: "Білі",
+        board: [
+          "......k.",
+          ".....ppp",
+          "........",
+          "........",
+          "........",
+          "........",
+          ".....PPP",
+          "...R..K."
+        ],
+        solution: ["d1d8", "Rd8", "Rd8#"],
+        hint: "Тура пробиває 8-му горизонталь."
+      },
+      {
+        title: "Дитячий мат (1 хід)",
+        side: "Білі",
+        board: [
+          "r.bqkbnr",
+          "pppp.ppp",
+          "..n.....",
+          "....p..Q",
+          "..B.P...",
+          "........",
+          "PPPP.PPP",
+          "RNB.K.NR"
+        ],
+        solution: ["h5f7", "Qxf7", "Qxf7#"],
+        hint: "Пункт f7 захищає лише чорний король."
+      },
+      {
+        title: "Виграш ферзя зв'язкою / вилкою (1 хід)",
+        side: "Білі",
+        board: [
+          "r...k...",
+          "ppp..ppp",
+          "..n.q...",
+          "....N...",
+          "........",
+          "........",
+          "PPPP.PPP",
+          "R...K..R"
+        ],
+        solution: ["e5c6", "Nxc6"],
+        hint: "Забери незахищеного коня з нападом на лінію."
+      }
+    ];
+
+    const GLYPHS = {
+      P: "♙", N: "♘", B: "♗", R: "♖", Q: "♕", K: "♔",
+      p: "♟", n: "♞", b: "♝", r: "♜", q: "♛", k: "♚"
+    };
+
+    const todayKey = new Date().toISOString().slice(0, 10);
+    const daySeed = todayKey.split("-").reduce((a, b) => a + Number(b), 0);
+    const puzzle = PUZZLES[daySeed % PUZZLES.length];
+
+    const STORE_KEY = "sf_daily_puzzle_stats";
+    function readStats() {
+      try {
+        return JSON.parse(localStorage.getItem(STORE_KEY) || "") || { streak: 0, lastSolved: "" };
+      } catch (_) {
+        return { streak: 0, lastSolved: "" };
+      }
+    }
+    const stats = readStats();
+
+    const card = document.createElement("div");
+    card.id = "sfDailyPuzzleCard";
+    card.style.cssText =
+      "width:min(92vw,512px);margin:10px auto;padding:10px;border-radius:10px;" +
+      "background:#121b2b;border:1px solid #739552;color:#eef1f5;font-size:13px;" +
+      "display:flex;flex-direction:column;gap:8px;";
+    card.innerHTML =
+      '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">' +
+        '<strong style="color:#8cc865;">Щоденна задача (' + todayKey + ")</strong>" +
+        '<span id="sfPuzzleStreak" style="font-size:12px;color:#cbd5e1;font-weight:700;">Серія: ' + stats.streak + "</span>" +
+      "</div>" +
+      '<div style="font-size:12px;color:#cbd5e1;">' + puzzle.title + " · Хід: " + puzzle.side + "</div>" +
+      '<div id="sfPuzzleGrid" style="display:grid;grid-template-columns:repeat(8,26px);grid-template-rows:repeat(8,26px);' +
+      'width:208px;height:208px;border:1px solid #2b3a55;border-radius:5px;overflow:hidden;user-select:none;"></div>' +
+      '<div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">' +
+        '<input id="sfPuzzleInput" type="text" placeholder="Хід (напр. Rd8 або d1d8)" ' +
+        'style="flex:1;min-width:150px;padding:6px 8px;border-radius:6px;background:#0d1420;' +
+        'color:#eef1f5;border:1px solid #2b3a55;font-size:12px;">' +
+        '<button id="sfPuzzleCheck" type="button" style="padding:6px 10px;border-radius:6px;' +
+        'background:#2f6f4e;color:#eef1f5;border:none;cursor:pointer;font-weight:700;font-size:12px;">Перевірити</button>' +
+      "</div>" +
+      '<div id="sfPuzzleMsg" style="font-size:12px;color:#94a3b8;"></div>';
+
+    const target = document.getElementById("profileView") || document.body;
+    target.appendChild(card);
+
+    const grid = document.getElementById("sfPuzzleGrid");
+    const input = document.getElementById("sfPuzzleInput");
+    const msg = document.getElementById("sfPuzzleMsg");
+    const streakEl = document.getElementById("sfPuzzleStreak");
+    let pickedFrom = null;
+
+    puzzle.board.forEach((rowStr, vr) => {
+      const rank = 8 - vr;
+      for (let c = 0; c < 8; c++) {
+        const ch = rowStr[c];
+        const sq = "abcdefgh"[c] + rank;
+        const cell = document.createElement("button");
+        cell.type = "button";
+        cell.style.cssText =
+          "padding:0;margin:0;border:none;width:26px;height:26px;line-height:26px;font-size:18px;" +
+          "cursor:pointer;background:" + ((vr + c) % 2 === 0 ? "#ebecd0" : "#739552") + ";";
+        if (GLYPHS[ch]) {
+          cell.textContent = GLYPHS[ch];
+          cell.style.color = ch === ch.toUpperCase() ? "#ffffff" : "#121b2b";
+          cell.style.textShadow = ch === ch.toUpperCase() ? "0 0 2px #121b2b" : "none";
+        }
+        cell.addEventListener("click", () => {
+          if (!pickedFrom) {
+            pickedFrom = sq;
+            msg.textContent = "Обрано: " + sq + " → обери цільову клітинку";
+          } else {
+            input.value = pickedFrom + sq;
+            pickedFrom = null;
+            checkAnswer();
+          }
+        });
+        grid.appendChild(cell);
+      }
+    });
+
+    function normalizeAns(v) {
+      return String(v || "").trim().replace(/[!?]+$/g, "");
+    }
+
+    function checkAnswer() {
+      const ans = normalizeAns(input.value);
+      if (!ans) return;
+      const ok = puzzle.solution.some((s) => s.toLowerCase() === ans.toLowerCase());
+      if (ok) {
+        if (stats.lastSolved !== todayKey) {
+          stats.streak += 1;
+          stats.lastSolved = todayKey;
+          localStorage.setItem(STORE_KEY, JSON.stringify(stats));
+          streakEl.textContent = "Серія: " + stats.streak;
+        }
+        msg.style.color = "#8cc865";
+        msg.textContent = "Правильно! Серія збережена.";
+      } else {
+        msg.style.color = "#f87171";
+        msg.textContent = "Не той хід. Підказка: " + puzzle.hint;
+      }
+    }
+
+    document.getElementById("sfPuzzleCheck").addEventListener("click", checkAnswer);
+    input.addEventListener("keydown", (e) => {
+      if (e.key === "Enter") checkAnswer();
+    });
+  })();
+</script>
+<script>
+  (function () {
+    if (window.__sfArchiveFilterReady) return;
+    window.__sfArchiveFilterReady = true;
+
+    let activeFilter = "all";
+    let query = "";
+
+    function myNameLower() {
+      if (typeof currentPlayerName === "function") {
+        return String(currentPlayerName() || "").trim().toLowerCase();
+      }
+      return "";
+    }
+
+    function classifyItem(text) {
+      const low = String(text || "").toLowerCase();
+      if (low.includes("1/2-1/2")) return "draw";
+      const me = myNameLower();
+      const m = low.match(/^(?:\d{2}\.\d{2}\.\d{4}\s*·\s*)?(.+?)\s+vs\s+(.+?)\s*[·(]/);
+      if (m && me) {
+        const w = m[1].trim();
+        const b = m[2].trim();
+        if (low.includes("1-0")) return w.includes(me) ? "win" : b.includes(me) ? "loss" : "all";
+        if (low.includes("0-1")) return b.includes(me) ? "win" : w.includes(me) ? "loss" : "all";
+      }
+      if (low.includes("1-0")) return "win";
+      if (low.includes("0-1")) return "loss";
+      return "all";
+    }
+
+    function applyFilter() {
+      const containers = [
+        document.getElementById("sfReviewList"),
+        document.getElementById("sfAnalyzerBoardsGrid")
+      ].filter(Boolean);
+
+      containers.forEach((box) => {
+        Array.from(box.querySelectorAll("button")).forEach((btn) => {
+          const text = btn.textContent || "";
+          const matchesQuery = !query || text.toLowerCase().includes(query);
+          const kind = classifyItem(text);
+          const matchesTab = activeFilter === "all" || kind === activeFilter;
+          btn.style.display = matchesQuery && matchesTab ? "" : "none";
+        });
+      });
+    }
+
+    function mountControls(listId) {
+      const listEl = document.getElementById(listId);
+      if (!listEl || !listEl.parentElement) return;
+      if (listEl.parentElement.querySelector(".sf-archive-filters")) return;
+
+      const bar = document.createElement("div");
+      bar.className = "sf-archive-filters";
+      bar.style.cssText =
+        "display:flex;gap:5px;flex-wrap:wrap;align-items:center;margin:2px 0;font-size:11px;";
+
+      const tabs = [
+        ["all", "Усі"],
+        ["win", "Перемоги"],
+        ["loss", "Поразки"],
+        ["draw", "Нічиї"]
+      ];
+      tabs.forEach(([key, label]) => {
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.textContent = label;
+        btn.dataset.sfFilter = key;
+        btn.style.cssText =
+          "padding:4px 8px;border-radius:5px;cursor:pointer;font-size:11px;font-weight:700;" +
+          "border:1px solid #2b3a55;background:#0d1420;color:#eef1f5;";
+        btn.addEventListener("click", () => {
+          activeFilter = key;
+          syncButtons();
+          applyFilter();
+        });
+        bar.appendChild(btn);
+      });
+
+      const search = document.createElement("input");
+      search.type = "search";
+      search.placeholder = "Пошук суперника...";
+      search.style.cssText =
+        "flex:1;min-width:120px;padding:4px 7px;border-radius:5px;background:#0d1420;" +
+        "color:#eef1f5;border:1px solid #2b3a55;font-size:11px;";
+      search.addEventListener("input", () => {
+        query = search.value.trim().toLowerCase();
+        applyFilter();
+      });
+      bar.appendChild(search);
+
+      listEl.parentElement.insertBefore(bar, listEl);
+    }
+
+    function syncButtons() {
+      document.querySelectorAll(".sf-archive-filters button[data-sf-filter]").forEach((b) => {
+        const on = b.dataset.sfFilter === activeFilter;
+        b.style.background = on ? "#739552" : "#0d1420";
+        b.style.color = on ? "#0f172a" : "#eef1f5";
+      });
+    }
+
+    mountControls("sfReviewList");
+    mountControls("sfAnalyzerBoardsGrid");
+    syncButtons();
+    document.addEventListener("click", () => setTimeout(applyFilter, 120));
+  })();
+</script>
 </body>
 </html>
