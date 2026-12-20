@@ -3816,5 +3816,134 @@ const eloChange = isDraw ? 0 : (isWin ? 8 : -8);
     loadReviewGames();
   })();
 </script>
+  <script>
+  (function () {
+    const GLYPHS = {
+      wp: "♙", wn: "♘", wb: "♗", wr: "♖", wq: "♕", wk: "♔",
+      bp: "♟", bn: "♞", bb: "♝", br: "♜", bq: "♛", bk: "♚"
+    };
+
+    function getFinalGrid(pgn) {
+      if (!pgn || typeof startPos !== "function" || typeof findSanMove !== "function" || typeof makeMove !== "function") {
+        return null;
+      }
+      const tokens = String(pgn)
+        .replace(/\{[^}]*\}/g, " ")
+        .trim()
+        .split(/\s+/)
+        .filter((t) => t && !/^\d+\.+$/.test(t) && !/^(1-0|0-1|1\/2-1\/2|\*)$/.test(t));
+
+      let pos = startPos();
+      for (const san of tokens) {
+        try {
+          const mv = findSanMove(pos, san);
+          if (!mv) break;
+          pos = makeMove(pos, mv);
+        } catch (_) {
+          break;
+        }
+      }
+      return pos && pos.b ? pos.b : null;
+    }
+
+    function buildMiniBoard(grid) {
+      const mini = document.createElement("div");
+      mini.className = "sf-mini-board";
+      mini.style.cssText =
+        "display:grid;grid-template-columns:repeat(8,9px);grid-template-rows:repeat(8,9px);" +
+        "width:72px;height:72px;flex-shrink:0;border-radius:4px;overflow:hidden;" +
+        "border:1px solid #2b3a55;line-height:9px;font-size:8px;text-align:center;user-select:none;";
+
+      for (let r = 7; r >= 0; r--) {
+        for (let c = 0; c < 8; c++) {
+          const cell = document.createElement("span");
+          const isLight = (r + c) % 2 === 1;
+          cell.style.background = isLight ? "#ebecd0" : "#739552";
+          const pc = grid[r] && grid[r][c];
+          if (pc && GLYPHS[pc]) {
+            cell.textContent = GLYPHS[pc];
+            cell.style.color = pc[0] === "w" ? "#ffffff" : "#121b2b";
+            cell.style.textShadow = pc[0] === "w" ? "0 0 1px #121b2b" : "none";
+          }
+          mini.appendChild(cell);
+        }
+      }
+      return mini;
+    }
+
+    async function fetchRecentPgnsByLabel() {
+      const map = new Map();
+      if (typeof firebase !== "undefined" && firebase.apps.length) {
+        try {
+          const snap = await firebase.database().ref("games").limitToLast(50).once("value");
+          const all = snap.val() || {};
+          Object.values(all).forEach((g) => {
+            if (!g || !g.pgn || g.status === "active") return;
+            const title = (g.whiteName || "Білі") + " vs " + (g.blackName || "Чорні");
+            map.set(title + " · " + (g.result || "*"), g.pgn);
+          });
+        } catch (_) {}
+      }
+      for (let i = 0; i < localStorage.length; i++) {
+        const k = localStorage.key(i);
+        if (!k || !/history|games|ratings/i.test(k)) continue;
+        try {
+          const parsed = JSON.parse(localStorage.getItem(k) || "null");
+          const list = Array.isArray(parsed)
+            ? parsed
+            : parsed && Array.isArray(parsed.history)
+              ? parsed.history
+              : parsed && Array.isArray(parsed.games)
+                ? parsed.games
+                : [];
+          list.forEach((item) => {
+            if (!item || !item.pgn) return;
+            const title = item.label || item.mode || "Локальна партія";
+            map.set(title + " · " + (item.result || "*"), item.pgn);
+          });
+        } catch (_) {}
+      }
+      return map;
+    }
+
+    let decorating = false;
+    async function decorateRows() {
+      if (decorating) return;
+      const listEl = document.getElementById("sfReviewList");
+      if (!listEl) return;
+      const buttons = Array.from(listEl.querySelectorAll("button")).filter(
+        (b) => !b.querySelector(".sf-mini-board")
+      );
+      if (!buttons.length) return;
+
+      decorating = true;
+      try {
+        const pgnMap = await fetchRecentPgnsByLabel();
+        buttons.forEach((btn) => {
+          if (btn.querySelector(".sf-mini-board")) return;
+          const raw = btn.textContent.trim();
+          const stripped = raw.replace(/^\d{2}\.\d{2}\.\d{4}\s*·\s*/, "");
+          const pgn = pgnMap.get(stripped);
+          const grid = getFinalGrid(pgn);
+          if (!grid) return;
+
+          btn.textContent = "";
+          btn.style.display = "flex";
+          btn.style.alignItems = "center";
+          btn.style.gap = "10px";
+
+          const label = document.createElement("span");
+          label.textContent = raw;
+          btn.appendChild(buildMiniBoard(grid));
+          btn.appendChild(label);
+        });
+      } finally {
+        decorating = false;
+      }
+    }
+
+    setInterval(decorateRows, 400);
+  })();
+</script>
 </body>
 </html>
