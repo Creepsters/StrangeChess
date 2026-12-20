@@ -4709,12 +4709,26 @@ const eloChange = isDraw ? 0 : (isWin ? 8 : -8);
     let lastPgn = "";
 
     function myColor() {
-      if (typeof liveGameData !== "undefined" && liveGameData && typeof queuePlayerId !== "undefined") {
-        if (liveGameData.blackId === queuePlayerId) return "b";
-        if (liveGameData.whiteId === queuePlayerId) return "w";
+      if (typeof liveGameData !== "undefined" && liveGameData) {
+        if (typeof queuePlayerId !== "undefined" && queuePlayerId) {
+          if (liveGameData.blackId === queuePlayerId) return "b";
+          if (liveGameData.whiteId === queuePlayerId) return "w";
+        }
+        const uid =
+          typeof firebase !== "undefined" && firebase.auth && firebase.auth().currentUser
+            ? firebase.auth().currentUser.uid
+            : null;
+        if (uid) {
+          if (liveGameData.blackUid === uid) return "b";
+          if (liveGameData.whiteUid === uid) return "w";
+        }
       }
-      return typeof game !== "undefined" && game && game.playerColor ? game.playerColor : "w";
+      if (typeof game !== "undefined" && game && game.playerColor) {
+        return game.playerColor;
+      }
+      return typeof flipped !== "undefined" && flipped ? "b" : "w";
     }
+
 
     function isOpponentTurnOnline() {
       const lg = typeof liveGameData !== "undefined" ? liveGameData : null;
