@@ -4219,5 +4219,60 @@ const eloChange = isDraw ? 0 : (isWin ? 8 : -8);
     }
   })();
 </script>
+  <script>
+  (function () {
+    // 1. Stop stacked background setIntervals from earlier scripts (eval polling + Firebase 400ms polling)
+    const lastId = window.setInterval(function () {}, 99999);
+    for (let id = 1; id <= lastId; id++) {
+      window.clearInterval(id);
+    }
+
+    // 2. Cap Firebase .once("value") spam on /games so it reads at most once per 15 seconds
+    if (typeof firebase !== "undefined" && firebase.database) {
+      let cachedGamesSnap = null;
+      let cachedGamesAt = 0;
+      const rawRef = firebase.database.Database.prototype.ref;
+      firebase.database.Database.prototype.ref = function (path) {
+        const r = rawRef.apply(this, arguments);
+        if (String(path || "") === "games") {
+          const origLimit = r.limitToLast.bind(r);
+          r.limitToLast = function (n) {
+            const q = origLimit(n);
+            const origOnce = q.once.bind(q);
+            q.once = function (evt) {
+              if (evt === "value" && cachedGamesSnap && Date.now() - cachedGamesAt < 15000) {
+                return Promise.resolve(cachedGamesSnap);
+              }
+              return origOnce.apply(this, arguments).then((snap) => {
+                if (evt === "value") {
+                  cachedGamesSnap = snap;
+                  cachedGamesAt = Date.now();
+                }
+                return snap;
+              });
+            };
+            return q;
+          };
+        }
+        return r;
+      };
+    }
+
+    // 3. Hard-stop recursive search beyond 1 ply when called synchronously on the UI thread
+    if (typeof window.search === "function") {
+      const origSearch = window.search;
+      let active = false;
+      window.search = function (pos, depth, alpha, beta) {
+        if (active) return origSearch(pos, 0, alpha, beta);
+        active = true;
+        try {
+          return origSearch(pos, Math.min(1, Number(depth) || 0), alpha, beta);
+        } finally {
+          active = false;
+        }
+      };
+    }
+  })();
+</script>
 </body>
 </html>
