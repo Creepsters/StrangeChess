@@ -2505,6 +2505,12 @@ await database.ref("games/" + gameId).set({
       });
       writeStorage(HISTORY_KEY, entries.slice(0, 50));
     }
+    
+    function updateRating(result) {
+      const data = getRatings();
+      if (data.appliedGameIds.includes(game.id)) return;
+      const category = game.mode === "bot" ? "bots" : "friends";
+      const entry = data[category];
 
    const r = String(result || (typeof liveGameData !== "undefined" && liveGameData && liveGameData.result) || "").trim();
 if (r !== "1-0" && r !== "0-1" && r !== "1/2-1/2") return;
