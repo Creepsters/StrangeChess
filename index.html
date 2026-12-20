@@ -1290,13 +1290,12 @@
       });
     }
 
-    async function submitOnlineMove(move, san) {
       if (!liveGameRef || !liveGameData || movePending) return;
       movePending = true;
       const expectedPgn = liveGameData.pgn || "";
       const nextPos = makeMove(states[current].pos, move);
       const newPgn = expectedPgn ? expectedPgn + " " + san : san;
-      const result = gameResultAfterMove(nextPos, analyzePGN(expectedPgn));
+      const result = gameResultAfterMove(nextPos, states.slice(0, current + 1));
       let moveError = null;
       try {
         const transaction = await liveGameRef.transaction((data) => {
