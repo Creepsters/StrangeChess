@@ -4858,39 +4858,69 @@ const eloChange = isDraw ? 0 : (isWin ? 8 : -8);
 
     const BOOK_BADGE = "~";
     const OPENINGS = [
-      { name: "Ivano-Frankivsk Opening (Colle–Queen's Gambit Hybrid)", moves: ["d4", "d5", "e3", "Nf6", "Nf3", "e6", "Nbd2", "c5", "c4"] },
-      { name: "Ivano-Frankivsk Opening", moves: ["d4", "d5", "e3", "Nf6", "Nf3", "Nbd2", "c4"] },
-      { name: "Ivano-Frankivsk Opening", moves: ["d4", "e6", "e3", "Nf6", "Nf3", "Nbd2", "c4"] },
+      {
+        name: "Ivano-Frankivsk Opening (6... a5 Line)",
+        moves: ["d4", "d5", "e3", "Nf6", "Nf3", "e6", "Nbd2", "c5", "c4", "Nc6", "Bd3", "a5"]
+      },
+      {
+        name: "Ivano-Frankivsk Opening (Colle–Queen's Gambit Hybrid)",
+        moves: ["d4", "d5", "e3", "Nf6", "Nf3", "e6", "Nbd2", "c5", "c4"]
+      },
+      {
+        name: "Ivano-Frankivsk Opening",
+        moves: ["d4", "d5", "e3", "Nf6", "Nf3", "Nbd2", "c4"]
+      },
+      {
+        name: "Ivano-Frankivsk Opening",
+        moves: ["d4", "e6", "e3", "Nf6", "Nf3", "Nbd2", "c4"]
+      },
+      { name: "Colle–Zukertort System", moves: ["d4", "d5", "Nf3", "Nf6", "e3", "e6", "Bd3", "c5", "b3"] },
+      { name: "Colle System", moves: ["d4", "d5", "Nf3", "Nf6", "e3", "e6", "Bd3"] },
       { name: "Colle System", moves: ["d4", "d5", "e3", "Nf6", "Nf3"] },
-      { name: "Queen's Gambit Declined", moves: ["d4", "d5", "c4", "e6"] },
-      { name: "Queen's Gambit Accepted", moves: ["d4", "d5", "c4", "dxc4"] },
-      { name: "Slav Defense", moves: ["d4", "d5", "c4", "c6"] },
-      { name: "London System", moves: ["d4", "d5", "Nf3", "Nf6", "Bf4"] },
-      { name: "Italian Game", moves: ["e4", "e5", "Nf3", "Nc6", "Bc4"] },
-      { name: "Ruy Lopez", moves: ["e4", "e5", "Nf3", "Nc6", "Bb5"] },
-      { name: "Sicilian Defense", moves: ["e4", "c5"] },
-      { name: "French Defense", moves: ["e4", "e6"] },
-      { name: "Caro-Kann Defense", moves: ["e4", "c6"] },
-      { name: "Scandinavian Defense", moves: ["e4", "d5"] }
+      { name: "Queen's Gambit Declined", moves: ["d4", "d5", "c4", "e6", "Nc3", "Nf6"] },
+      { name: "Queen's Gambit Accepted", moves: ["d4", "d5", "c4", "dxc4", "Nf3", "Nf6"] },
+      { name: "Slav Defense", moves: ["d4", "d5", "c4", "c6", "Nf3", "Nf6"] },
+      { name: "Semi-Slav Defense", moves: ["d4", "d5", "c4", "c6", "Nf3", "Nf6", "Nc3", "e6"] },
+      { name: "London System", moves: ["d4", "d5", "Nf3", "Nf6", "Bf4", "e6", "e3"] },
+      { name: "King's Indian Defense", moves: ["d4", "Nf6", "c4", "g6", "Nc3", "Bg7", "e4", "d6"] },
+      { name: "Nimzo-Indian Defense", moves: ["d4", "Nf6", "c4", "e6", "Nc3", "Bb4"] },
+      { name: "Italian Game (Giuoco Piano)", moves: ["e4", "e5", "Nf3", "Nc6", "Bc4", "Bc5", "c3"] },
+      { name: "Italian Game (Two Knights)", moves: ["e4", "e5", "Nf3", "Nc6", "Bc4", "Nf6"] },
+      { name: "Ruy Lopez", moves: ["e4", "e5", "Nf3", "Nc6", "Bb5", "a6", "Ba4", "Nf6"] },
+      { name: "Scotch Game", moves: ["e4", "e5", "Nf3", "Nc6", "d4", "exd4", "Nxd4"] },
+      { name: "Sicilian Defense (Najdorf)", moves: ["e4", "c5", "Nf3", "d6", "d4", "cxd4", "Nxd4", "Nf6", "Nc3", "a6"] },
+      { name: "Sicilian Defense", moves: ["e4", "c5", "Nf3", "d6", "d4", "cxd4", "Nxd4"] },
+      { name: "French Defense", moves: ["e4", "e6", "d4", "d5"] },
+      { name: "Caro-Kann Defense", moves: ["e4", "c6", "d4", "d5"] },
+      { name: "Scandinavian Defense", moves: ["e4", "d5", "exd5", "Qxd5"] },
+      { name: "English Opening", moves: ["c4", "e5", "Nc3", "Nf6"] },
+      { name: "Réti Opening", moves: ["Nf3", "d5", "c4"] }
     ];
 
+    const IF_CORE = ["d4", "e3", "Nf3", "Nbd2", "c4"];
     const stripSan = (s) => String(s || "").replace(/[+#!?]+$/g, "");
 
-    const banner = document.createElement("div");
-    banner.id = "sfOpeningBanner";
-    banner.style.cssText =
-      "display:none;width:min(92vw,512px);margin:4px auto;padding:5px 10px;" +
-      "border-radius:7px;background:#121b2b;border:1px solid #2b3a55;" +
-      "color:#cbd5e1;font-size:12px;font-weight:700;";
+    let banner = document.getElementById("sfOpeningBanner");
+    if (!banner) {
+      banner = document.createElement("div");
+      banner.id = "sfOpeningBanner";
+      banner.style.cssText =
+        "display:none;width:min(92vw,512px);margin:4px auto;padding:5px 10px;" +
+        "border-radius:7px;background:#121b2b;border:1px solid #2b3a55;" +
+        "color:#cbd5e1;font-size:12px;font-weight:700;";
 
-    const boardEl = document.getElementById("board");
-    if (boardEl && boardEl.parentElement) {
-      boardEl.parentElement.insertBefore(banner, boardEl);
+      const boardEl = document.getElementById("board");
+      if (boardEl && boardEl.parentElement) {
+        boardEl.parentElement.insertBefore(banner, boardEl);
+      } else {
+        document.body.appendChild(banner);
+      }
     }
 
     function matchOpening(playedSans) {
       let best = null;
       let matchedPlies = 0;
+
       for (const op of OPENINGS) {
         let len = 0;
         while (len < op.moves.length && len < playedSans.length && playedSans[len] === op.moves[len]) {
@@ -4901,6 +4931,19 @@ const eloChange = isDraw ? 0 : (isWin ? 8 : -8);
           best = op;
         }
       }
+
+      const whiteWindow = playedSans.filter((_, idx) => idx % 2 === 0).slice(0, 7);
+      const ifHits = IF_CORE.filter((m) => whiteWindow.includes(m)).length;
+      if (ifHits >= 4 && (!best || matchedPlies < ifHits * 2 - 1)) {
+        const blackHasA5 = playedSans.some((m, idx) => idx % 2 === 1 && idx <= 13 && m === "a5");
+        return {
+          name: blackHasA5
+            ? "Ivano-Frankivsk Opening (6... a5 Line)"
+            : "Ivano-Frankivsk Opening (Colle–Queen's Gambit Hybrid)",
+          matchedPlies: Math.min(playedSans.length, blackHasA5 ? 12 : 10)
+        };
+      }
+
       return best ? { name: best.name, matchedPlies } : null;
     }
 
