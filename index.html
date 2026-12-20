@@ -2521,6 +2521,13 @@ const myColor =
 const isDraw = r === "1/2-1/2";
 const isWin = !isDraw && r === (myColor === "w" ? "1-0" : "0-1");
 const eloChange = isDraw ? 0 : (isWin ? 8 : -8);
+      if (typeof firebase !== "undefined" && firebase.apps.length && firebase.auth().currentUser) {
+  firebase
+    .database()
+    .ref("users/" + firebase.auth().currentUser.uid)
+    .update({ elo: entry.elo, updatedAt: Date.now() });
+}
+
 
       entry.rating = Math.max(100, entry.rating + eloChange);
       if (!data.profile) data.profile = { rating: 500, wins: 0, draws: 0, losses: 0 };
@@ -2907,5 +2914,222 @@ const eloChange = isDraw ? 0 : (isWin ? 8 : -8);
       renderBoard();
     }
   </script>
+  <script>
+  (function () {
+    const DEFAULT_PFP =
+      "data:image/svg+xml;utf8," +
+      encodeURIComponent(
+        '<svg xmlns="http://w3.org" viewBox="0 0 96 96">' +
+          '<rect width="96" height="96" rx="18" fill="#121b2b"/>' +
+          '<circle cx="48" cy="36" r="18" fill="#739552"/>' +
+          '<path d="M18 82c4-18 16-26 30-26s26 8 30 26" fill="#739552"/>' +
+        "</svg>"
+      );
+
+    const avatarCache = new Map();
+
+    function db() {
+      return typeof firebase !== "undefined" && firebase.apps.length
+        ? firebase.database()
+        : null;
+    }
+
+    async function fetchAvatar(uid) {
+      if (!uid) return DEFAULT_PFP;
+      if (avatarCache.has(uid)) return avatarCache.get(uid);
+      const d = db();
+      if (!d) return DEFAULT_PFP;
+      try {
+        const snap = await d.ref("avatars/" + uid).once("value");
+        const val = snap.val();
+        const url = typeof val === "string" && val.startsWith("data:image/") ? val : DEFAULT_PFP;
+        avatarCache.set(uid, url);
+        return url;
+      } catch (_) {
+        return DEFAULT_PFP;
+      }
+    }
+
+    function resizeImageToDataUrl(file) {
+      return new Promise((resolve, reject) => {
+        const img = new Image();
+        const objUrl = URL.createObjectURL(file);
+        img.onload = () => {
+          URL.revokeObjectURL(objUrl);
+          const size = 96;
+          const canvas = document.createElement("canvas");
+          canvas.width = size;
+          canvas.height = size;
+          const ctx = canvas.getContext("2d");
+          const side = Math.min(img.width, img.height);
+          const sx = (img.width - side) / 2;
+          const sy = (img.height - side) / 2;
+          ctx.drawImage(img, sx, sy, side, side, 0, 0, size, size);
+          resolve(canvas.toDataURL("image/jpeg", 0.72));
+        };
+        img.onerror = (err) => {
+          URL.revokeObjectURL(objUrl);
+          reject(err);
+        };
+        img.src = objUrl;
+      });
+    }
+
+    async function syncOwnPublicProfile() {
+      const d = db();
+      const user = typeof firebase !== "undefined" && firebase.auth ? firebase.auth().currentUser : null;
+      if (!d || !user) return;
+      const name =
+        typeof currentPlayerName === "function"
+          ? String(currentPlayerName()).trim()
+          : user.displayName || "Гравець";
+      const elo =
+        typeof currentFriendsElo === "function" ? Number(currentFriendsElo()) || 500 : 500;
+      await d.ref("users/" + user.uid).update({
+        displayName: name,
+        elo,
+        updatedAt: Date.now()
+      });
+      const slug = name.toLowerCase().replace(/[^a-z0-9_а-яіїєґ-]/g, "");
+      if (slug) {
+        await d.ref("usernames/" + slug).set(user.uid).catch(() => {});
+      }
+    }
+
+    function makePlayerRow(id) {
+      const row = document.createElement("div");
+      row.id = id;
+      row.style.cssText =
+        "width:min(92vw,512px);display:flex;align-items:center;gap:10px;" +
+        "background:#121b2b;border:1px solid #2b3a55;border-radius:8px;padding:6px 10px;font-size:14px;";
+      row.innerHTML =
+        '<img alt="" style="width:34px;height:34px;border-radius:8px;object-fit:cover;flex-shrink:0;" src="' +
+        DEFAULT_PFP +
+        '">' +
+        '<a target="_blank" rel="noopener" style="color:#eef1f5;font-weight:700;text-decoration:none;">Гравець</a>' +
+        '<span style="margin-left:auto;color:#8cc865;font-weight:700;">500 Elo</span>';
+      return row;
+    }
+
+    const boardEl = document.getElementById("board");
+    if (boardEl && boardEl.parentElement) {
+      const topRow = makePlayerRow("sfTopPlayer");
+      const bottomRow = makePlayerRow("sfBottomPlayer");
+      boardEl.parentElement.insertBefore(topRow, boardEl);
+      boardEl.insertAdjacentElement("afterend", bottomRow);
+
+      async function fillRow(row, info) {
+        const img = row.querySelector("img");
+        const link = row.querySelector("a");
+        const eloSpan = row.querySelector("span");
+        const name = info.name || "Гравець";
+        link.textContent = name;
+        link.href = "?player=" + encodeURIComponent(name);
+        eloSpan.textContent = (Number.isFinite(Number(info.elo)) ? Number(info.elo) : 500) + " Elo";
+        img.src = await fetchAvatar(info.uid);
+      }
+
+      const prevRender = window.renderBoard;
+      if (typeof prevRender === "function") {
+        window.renderBoard = function () {
+          prevRender();
+          const lg = typeof liveGameData !== "undefined" ? liveGameData : null;
+          if (!lg) return;
+          const w = { uid: lg.whiteUid, name: lg.whiteName, elo: lg.whiteElo };
+          const b = { uid: lg.blackUid, name: lg.blackName, elo: lg.blackElo };
+          const showBlackOnTop = typeof flipped !== "undefined" ? !flipped : true;
+          fillRow(topRow, showBlackOnTop ? b : w);
+          fillRow(bottomRow, showBlackOnTop ? w : b);
+        };
+      }
+    }
+
+    // Profile editor bar (avatar upload + shareable link)
+    const controlsWrap = document.createElement("div");
+    controlsWrap.style.cssText =
+      "width:min(92vw,512px);display:flex;align-items:center;gap:8px;flex-wrap:wrap;" +
+      "background:#121b2b;border:1px solid #2b3a55;border-radius:8px;padding:8px 10px;font-size:13px;";
+    controlsWrap.innerHTML =
+      '<label style="background:#2f6f4e;color:#eef1f5;padding:6px 10px;border-radius:6px;cursor:pointer;font-weight:600;">' +
+        'Змінити аватар<input id="sfPfpInput" type="file" accept="image/*" style="display:none;">' +
+      "</label>" +
+      '<button id="sfCopyProfileBtn" type="button">Посилання на профіль</button>' +
+      '<span id="sfProfileMsg" style="color:#94a3b8;font-size:12px;"></span>';
+    if (boardEl && boardEl.parentElement) {
+      boardEl.parentElement.appendChild(controlsWrap);
+    }
+
+    document.getElementById("sfPfpInput").addEventListener("change", async (e) => {
+      const file = e.target.files && e.target.files[0];
+      const msg = document.getElementById("sfProfileMsg");
+      if (!file) return;
+      const d = db();
+      const user = typeof firebase !== "undefined" && firebase.auth ? firebase.auth().currentUser : null;
+      if (!d || !user) {
+        msg.textContent = "Спочатку увійди в акаунт.";
+        return;
+      }
+      try {
+        const dataUrl = await resizeImageToDataUrl(file);
+        await d.ref("avatars/" + user.uid).set(dataUrl);
+        avatarCache.set(user.uid, dataUrl);
+        await syncOwnPublicProfile();
+        msg.textContent = "Аватар оновлено!";
+        if (typeof window.renderBoard === "function") window.renderBoard();
+      } catch (err) {
+        msg.textContent = "Помилка: " + err.message;
+      }
+    });
+
+    document.getElementById("sfCopyProfileBtn").addEventListener("click", async () => {
+      const msg = document.getElementById("sfProfileMsg");
+      await syncOwnPublicProfile();
+      const name =
+        typeof currentPlayerName === "function" ? String(currentPlayerName()).trim() : "player";
+      const url = location.origin + location.pathname + "?player=" + encodeURIComponent(name);
+      await navigator.clipboard.writeText(url);
+      msg.textContent = "Скопійовано: ?player=" + name;
+    });
+
+    // Public profile card when opening ?player=username
+    const requestedPlayer = new URLSearchParams(location.search).get("player");
+    if (requestedPlayer) {
+      const card = document.createElement("div");
+      card.style.cssText =
+        "width:min(92vw,512px);margin:8px auto;display:flex;align-items:center;gap:14px;" +
+        "background:#121b2b;border:2px solid #739552;border-radius:10px;padding:12px 14px;";
+      card.innerHTML =
+        '<img alt="" style="width:56px;height:56px;border-radius:12px;object-fit:cover;" src="' +
+        DEFAULT_PFP +
+        '">' +
+        '<div><div style="font-size:18px;font-weight:800;">' +
+        requestedPlayer.replace(/[<>&]/g, "") +
+        '</div><div style="color:#8cc865;font-weight:700;">Завантаження профілю...</div></div>';
+      document.body.insertBefore(card, document.body.firstChild);
+
+      const waitDb = setInterval(async () => {
+        const d = db();
+        if (!d) return;
+        clearInterval(waitDb);
+        const slug = requestedPlayer.toLowerCase().replace(/[^a-z0-9_а-яіїєґ-]/g, "");
+        const uidSnap = await d.ref("usernames/" + slug).once("value");
+        const uid = uidSnap.val();
+        const sub = card.querySelectorAll("div")[2];
+        if (!uid) {
+          sub.textContent = "Профіль не знайдено";
+          return;
+        }
+        const [uSnap, pfp] = await Promise.all([
+          d.ref("users/" + uid).once("value"),
+          fetchAvatar(uid)
+        ]);
+        const u = uSnap.val() || {};
+        card.querySelector("img").src = pfp;
+        card.querySelectorAll("div")[1].textContent = u.displayName || requestedPlayer;
+        sub.textContent = (u.elo != null ? u.elo : 500) + " Elo";
+      }, 200);
+    }
+  })();
+</script>
 </body>
 </html>
