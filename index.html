@@ -1533,8 +1533,24 @@
   }
   states = fast;
 } else {
-  states = analyzePGN(data.pgn || "");
-}
+  const endTokens = (data.pgn || "").trim().split(/\s+/).filter(Boolean);
+  let endPos = startPos();
+  const endFast = [{ pos: endPos, b: endPos.b, from: null, to: null, san: "Старт", badge: null }];
+  for (const san of endTokens) {
+    const mv = findSanMove(endPos, san);
+    if (!mv) break;
+    endPos = makeMove(endPos, mv);
+    endFast.push({
+      pos: endPos,
+      b: endPos.b,
+      from: FILES[mv.c1] + (mv.r1 + 1),
+      to: FILES[mv.c2] + (mv.r2 + 1),
+      san,
+      badge: null
+    });
+  }
+  states = endFast;
+        }
           current = states.length - 1;
 livePositionKey = positionKey(states[current].pos);
 selectedSquare = null;
