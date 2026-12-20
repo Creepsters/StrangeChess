@@ -3945,12 +3945,10 @@ const eloChange = isDraw ? 0 : (isWin ? 8 : -8);
     setInterval(decorateRows, 400);
   })();
 </script>
-  <script>
+<script>
   (function () {
-    const GLYPHS = {
-      wp: "♙", wn: "♘", wb: "♗", wr: "♖", wq: "♕", wk: "♔",
-      bp: "♟", bn: "♞", bb: "♝", br: "♜", bq: "♛", bk: "♚"
-    };
+    const old = document.getElementById("sfAnalyzerPastBoards");
+    if (old) old.remove();
 
     const copyBtn = Array.from(document.querySelectorAll("button")).find((b) =>
       b.textContent.trim().includes("Копіювати PGN")
@@ -3961,66 +3959,88 @@ const eloChange = isDraw ? 0 : (isWin ? 8 : -8);
     section.id = "sfAnalyzerPastBoards";
     section.style.cssText =
       "margin:10px 0;padding:8px;border-radius:8px;background:#0d1420;" +
-      "border:1px solid #2b3a55;display:flex;flex-direction:column;gap:8px;color:#eef1f5;";
+      "border:1px solid #2b3a55;display:flex;flex-direction:column;gap:6px;color:#eef1f5;";
     section.innerHTML =
       '<div style="display:flex;align-items:center;justify-content:space-between;font-size:12px;">' +
-        '<strong style="color:#8cc865;">Минулі партії</strong>' +
+        '<strong style="color:#8cc865;">Минулі партії (на головну дошку)</strong>' +
         '<button id="sfReloadAnalyzerBoards" type="button" style="padding:3px 8px;border-radius:5px;' +
         'background:#1e293b;color:#eef1f5;border:1px solid #334155;cursor:pointer;font-size:11px;">Оновити</button>' +
       "</div>" +
-      '<div id="sfAnalyzerBoardsGrid" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(94px,1fr));' +
-      'gap:8px;max-height:240px;overflow:auto;"></div>';
+      '<div id="sfAnalyzerBoardsGrid" style="display:flex;flex-direction:column;gap:5px;max-height:200px;overflow:auto;"></div>';
 
     copyBtn.insertAdjacentElement("afterend", section);
     const gridEl = document.getElementById("sfAnalyzerBoardsGrid");
     const reloadBtn = document.getElementById("sfReloadAnalyzerBoards");
 
-    function getFinalGrid(pgn) {
-      if (!pgn || typeof startPos !== "function" || typeof findSanMove !== "function" || typeof makeMove !== "function") {
-        return null;
-      }
-      const tokens = String(pgn)
+    function cleanTokens(pgn) {
+      return String(pgn || "")
         .replace(/\{[^}]*\}/g, " ")
         .trim()
         .split(/\s+/)
         .filter((t) => t && !/^\d+\.+$/.test(t) && !/^(1-0|0-1|1\/2-1\/2|\*)$/.test(t));
+    }
 
+    function buildStatesFallback(pgn) {
+      if (typeof startPos !== "function" || typeof findSanMove !== "function" || typeof makeMove !== "function") {
+        return null;
+      }
       let pos = startPos();
-      for (const san of tokens) {
-        try {
-          const mv = findSanMove(pos, san);
-          if (!mv) break;
-          pos = makeMove(pos, mv);
-        } catch (_) {
-          break;
-        }
+      const list = [{ pos, b: pos.b, turn: pos.turn, from: null, to: null, san: "Старт", badge: null }];
+      for (const san of cleanTokens(pgn)) {
+        const mv = findSanMove(pos, san);
+        if (!mv) break;
+        pos = makeMove(pos, mv);
+        list.push({
+          pos,
+          b: pos.b,
+          turn: pos.turn,
+          from: typeof FILES !== "undefined" ? FILES[mv.c1] + (mv.r1 + 1) : null,
+          to: typeof FILES !== "undefined" ? FILES[mv.c2] + (mv.r2 + 1) : null,
+          san,
+          badge: null
+        });
       }
-      return pos && pos.b ? pos.b : null;
+      return list;
     }
 
-    function buildMiniBoard(boardArr) {
-      const mini = document.createElement("div");
-      mini.style.cssText =
-        "display:grid;grid-template-columns:repeat(8,9px);grid-template-rows:repeat(8,9px);" +
-        "width:72px;height:72px;margin:0 auto;border-radius:4px;overflow:hidden;" +
-        "border:1px solid #2b3a55;line-height:9px;font-size:8px;text-align:center;";
-      for (let r = 7; r >= 0; r--) {
-        for (let c = 0; c < 8; c++) {
-          const cell = document.createElement("span");
-          cell.style.background = (r + c) % 2 === 1 ? "#ebecd0" : "#739552";
-          const pc = boardArr[r] && boardArr[r][c];
-          if (pc && GLYPHS[pc]) {
-            cell.textContent = GLYPHS[pc];
-            cell.style.color = pc[0] === "w" ? "#ffffff" : "#121b2b";
-            cell.style.textShadow = pc[0] === "w" ? "0 0 1px #121b2b" : "none";
-          }
-          mini.appendChild(cell);
-        }
+    function loadIntoMainBoard(pgn) {
+      if (!pgn) return;
+      const analysisTab = document.getElementById("analysisTab");
+      if (analysisTab) analysisTab.click();
+
+      const boardWrap = document.getElementById("boardWrap");
+      if (boardWrap) boardWrap.hidden = false;
+
+      if (typeof liveGameData !== "undefined" && liveGameData && liveGameData.status === "active") {
+        liveGameData = null;
       }
-      return mini;
+
+      const pgnBox = document.getElementById("pgnInput");
+      if (pgnBox) pgnBox.value = pgn;
+
+      const analyzeBtn = Array.from(document.querySelectorAll("button")).find((b) =>
+        b.textContent.trim().includes("Проаналізувати PGN")
+      );
+      if (analyzeBtn) {
+        analyzeBtn.click();
+      } else if (typeof analyzePGN === "function") {
+        states = analyzePGN(pgn);
+      }
+
+      if (!Array.isArray(states) || states.length <= 1) {
+        const fb = buildStatesFallback(pgn);
+        if (fb) states = fb;
+      }
+
+      if (Array.isArray(states) && states.length > 0) {
+        current = states.length - 1;
+      }
+      if (typeof renderMoves === "function") renderMoves();
+      if (typeof renderBoard === "function") renderBoard();
+      if (window.sfEvalBridge) window.sfEvalBridge.refresh();
     }
 
-    async function renderPastBoards() {
+    async function renderPastList() {
       const games = [];
       if (typeof firebase !== "undefined" && firebase.apps.length) {
         try {
@@ -4074,43 +4094,26 @@ const eloChange = isDraw ? 0 : (isWin ? 8 : -8);
       games.sort((a, b) => b.ts - a.ts);
       gridEl.innerHTML = "";
       if (!games.length) {
-        gridEl.innerHTML = '<div style="grid-column:1/-1;color:#94a3b8;font-size:11px;">Минулих партій поки немає.</div>';
+        gridEl.innerHTML = '<div style="color:#94a3b8;font-size:11px;">Минулих партій поки немає.</div>';
         return;
       }
 
       games.forEach((g) => {
-        const boardArr = getFinalGrid(g.pgn);
-        if (!boardArr) return;
-        const card = document.createElement("button");
-        card.type = "button";
-        card.style.cssText =
-          "display:flex;flex-direction:column;gap:4px;padding:6px;border-radius:6px;" +
-          "background:#121b2b;color:#eef1f5;border:1px solid #2b3a55;cursor:pointer;" +
-          "font-size:10px;text-align:center;";
-        const caption = document.createElement("span");
-        caption.style.cssText = "overflow:hidden;text-overflow:ellipsis;white-space:nowrap;width:100%;";
-        caption.textContent = g.label + " (" + g.result + ")";
-        card.appendChild(buildMiniBoard(boardArr));
-        card.appendChild(caption);
-        card.addEventListener("click", () => {
-          const pgnBox = document.getElementById("pgnInput");
-          if (pgnBox) pgnBox.value = g.pgn;
-          if (typeof analyzePGN === "function") {
-            states = analyzePGN(g.pgn);
-            current = 0;
-            if (typeof renderMoves === "function") renderMoves();
-            if (typeof renderBoard === "function") renderBoard();
-          }
-          if (window.sfEvalBridge) window.sfEvalBridge.refresh();
-        });
-        gridEl.appendChild(card);
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.style.cssText =
+          "text-align:left;padding:6px 9px;border-radius:6px;background:#121b2b;" +
+          "color:#eef1f5;border:1px solid #2b3a55;cursor:pointer;font-size:12px;";
+        btn.textContent = g.label + " (" + g.result + ")";
+        btn.addEventListener("click", () => loadIntoMainBoard(g.pgn));
+        gridEl.appendChild(btn);
       });
     }
 
-    reloadBtn.addEventListener("click", renderPastBoards);
+    reloadBtn.addEventListener("click", renderPastList);
     const analysisTab = document.getElementById("analysisTab");
-    if (analysisTab) analysisTab.addEventListener("click", renderPastBoards);
-    renderPastBoards();
+    if (analysisTab) analysisTab.addEventListener("click", renderPastList);
+    renderPastList();
   })();
 </script>
 </body>
