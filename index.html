@@ -1468,18 +1468,37 @@
           document.getElementById("boardWrap").hidden = false;
         }
         try {
-          states = analyzePGN(data.pgn || "");
+        if (data.status === "active") {
+  const tokens = (data.pgn || "").trim().split(/\s+/).filter(Boolean);
+  let p = startPos();
+  const fast = [{ pos: p, b: p.b, from: null, to: null, san: "Старт", badge: null }];
+  for (const san of tokens) {
+    const mv = findSanMove(p, san);
+    p = makeMove(p, mv);
+    fast.push({
+      pos: p,
+      b: p.b,
+      from: FILES[mv.c1] + (mv.r1 + 1),
+      to: FILES[mv.c2] + (mv.r2 + 1),
+      san,
+      badge: null
+    });
+  }
+  states = fast;
+} else {
+  states = analyzePGN(data.pgn || "");
+}
           current = states.length - 1;
-          livePositionKey = positionKey(states[current].pos);
-          selectedSquare = null;
-          document.getElementById("pgnInput").value = data.pgn || "";
-          if (Number.isFinite(Number(data.whiteTimeMs)) &&
-              Number.isFinite(Number(data.blackTimeMs)) &&
-              Number.isFinite(Number(data.clockStartedAt))) {
-            syncOnlineClock(data);
-          } else {
-            syncClock(states[current].pos.turn);
-          }
+livePositionKey = positionKey(states[current].pos);
+selectedSquare = null;
+document.getElementById("pgnInput").value = data.pgn || "";
+if (Number.isFinite(Number(data.whiteTimeMs)) &&
+    Number.isFinite(Number(data.blackTimeMs)) &&
+    Number.isFinite(Number(data.clockStartedAt))) {
+  syncOnlineClock(data);
+} else {
+  syncClock(states[current].pos.turn);
+}
           renderMoves();
           renderBoard();
         } catch (error) {
@@ -1611,9 +1630,10 @@
         const candidates = [];
         snapshot.forEach((child) => {
           const entry = child.val();
-          if (!entry || child.key === queuePlayerId || entry.status !== "waiting" ||
-              entry.matchedGameId || entry.claimedBy || entry.claimingMatchGameId) return;
-          if (Number(entry.timeControl) !== activeQueueTimeControl || isStaleQueueEntry(entry, now)) return;
+         if (!entry || child.key === queuePlayerId || (entry.status && entry.status !== "waiting") ||
+    entry.matchedGameId || entry.claimedBy || entry.claimingMatchGameId) return;
+const entryTc = entry.timeControl == null ? 300 : Number(entry.timeControl);
+if (entryTc !== Number(activeQueueTimeControl) || isStaleQueueEntry(entry, now)) return;
           if (!Number.isFinite(Number(entry.elo))) return;
           const older = child.key > queuePlayerId;
           if (!older) return;
