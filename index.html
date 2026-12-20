@@ -1,6 +1,11 @@
 <!doctype html>
 <html lang="uk">
 <head>
+  <link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#121b2b">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="StrangeChess">
+<link rel="apple-touch-icon" href="DefaultPng.png">
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <link rel="icon" href="data:,">
@@ -4357,6 +4362,11 @@ const eloChange = isDraw ? 0 : (isWin ? 8 : -8);
       setTimeout(() => clearInterval(wait), 5000);
     }
   })();
+</script>
+  <script>
+  if ("serviceWorker" in navigator) {
+    navigator.serviceWorker.register("./sw.js").catch(() => {});
+  }
 </script>
 </body>
 </html>
