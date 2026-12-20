@@ -1502,6 +1502,7 @@
       });
     }
 
+    async function submitOnlineMove(move, san) {
       if (!liveGameRef || !liveGameData || movePending) return;
       movePending = true;
       const expectedPgn = liveGameData.pgn || "";
