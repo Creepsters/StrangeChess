@@ -3248,12 +3248,11 @@ const eloChange = isDraw ? 0 : (isWin ? 8 : -8);
 </script>
 <script>
   (function () {
-    const oldBar = document.getElementById("sfEvalBar");
-    if (oldBar && oldBar.parentElement && oldBar.parentElement.parentElement) {
-      const oldRow = oldBar.parentElement;
+    const oldWrap = document.getElementById("sfEvalWrap");
+    if (oldWrap && oldWrap.parentElement) {
       const b = document.getElementById("board");
-      if (b) oldRow.parentElement.insertBefore(b, oldRow);
-      oldRow.remove();
+      if (b) oldWrap.parentElement.insertBefore(b, oldWrap);
+      oldWrap.remove();
     }
 
     const boardEl = document.getElementById("board");
@@ -3276,12 +3275,13 @@ const eloChange = isDraw ? 0 : (isWin ? 8 : -8);
       '<span id="sfDepthStatus" style="color:#94a3b8;font-size:11px;"></span>';
 
     const row = document.createElement("div");
-    row.style.cssText = "display:flex;align-items:stretch;gap:8px;width:fit-content;max-width:96vw;";
+    row.style.cssText =
+      "display:flex;align-items:stretch;gap:8px;width:fit-content;max-width:96vw;";
 
     const bar = document.createElement("div");
     bar.id = "sfEvalBar";
     bar.style.cssText =
-      "display:none;position:relative;width:28px;min-height:240px;border-radius:6px;" +
+      "display:none;position:relative;width:32px;min-height:240px;border-radius:6px;" +
       "overflow:hidden;border:1px solid #2b3a55;background:#1a1e24;flex-shrink:0;" +
       "font-size:10px;font-weight:800;line-height:1;user-select:none;";
     bar.innerHTML =
@@ -3296,17 +3296,9 @@ const eloChange = isDraw ? 0 : (isWin ? 8 : -8);
     row.appendChild(bar);
     row.appendChild(boardEl);
 
-    const whiteFill = document.getElementById("sfEvalWhite");
-    const labelEl = document.getElementById("sfEvalLabel");
-    const statusEl = document.getElementById("sfDepthStatus");
     const depthButtons = Array.from(controls.querySelectorAll("button[data-sf-depth]"));
-
     let selectedDepth = Number(localStorage.getItem("strangefish_eval_depth") || 2);
     if (![2, 3, 4].includes(selectedDepth)) selectedDepth = 2;
-
-    const evalCache = new Map();
-    let lastRenderSig = "";
-    let pendingToken = 0;
 
     function styleDepthButtons() {
       depthButtons.forEach((btn) => {
@@ -3320,15 +3312,33 @@ const eloChange = isDraw ? 0 : (isWin ? 8 : -8);
     }
     styleDepthButtons();
 
+    window.sfEvalUI = {
+      bar,
+      controls,
+      whiteFill: document.getElementById("sfEvalWhite"),
+      labelEl: document.getElementById("sfEvalLabel"),
+      statusEl: document.getElementById("sfDepthStatus"),
+      getDepth: () => selectedDepth
+    };
+
     depthButtons.forEach((btn) => {
       btn.addEventListener("click", () => {
         selectedDepth = Number(btn.dataset.sfDepth);
         localStorage.setItem("strangefish_eval_depth", String(selectedDepth));
         styleDepthButtons();
-        lastRenderSig = "";
-        tick();
+        if (window.sfEvalBridge) window.sfEvalBridge.refresh();
       });
     });
+  })();
+</script>
+  <script>
+  (function () {
+    const ui = window.sfEvalUI;
+    if (!ui) return;
+
+    const evalCache = new Map();
+    let lastRenderSig = "";
+    let pendingToken = 0;
 
     function isAnalysisVisible() {
       const lg = typeof liveGameData !== "undefined" ? liveGameData : null;
@@ -3359,94 +3369,267 @@ const eloChange = isDraw ? 0 : (isWin ? 8 : -8);
       return base + "|d=" + depth;
     }
 
+    function exactMateInMoves(pos, maxMoves) {
+      if (typeof genMoves !== "function" || typeof makeMove !== "function" || typeof inCheck !== "function") {
+        return null;
+      }
+      const legal = genMoves(pos);
+      if (legal.length === 0) return inCheck(pos.b, pos.turn) ? 0 : null;
+      if (maxMoves <= 0) return null;
+
+      for (const mv of legal) {
+        const next = makeMove(pos, mv);
+        if (genMoves(next).length === 0 && inCheck(next.b, next.turn)) return 1;
+      }
+      if (maxMoves === 1) return null;
+
+      for (const mv of legal) {
+        const next = makeMove(pos, mv);
+        const replies = genMoves(next);
+        if (replies.length === 0) continue;
+        let allRepliesMated = true;
+        let worstReply = 0;
+        for (const rep of replies) {
+          const sub = exactMateInMoves(makeMove(next, rep), maxMoves - 1);
+          if (sub === null || sub < 0) {
+            allRepliesMated = false;
+            break;
+          }
+          if (sub + 1 > worstReply) worstReply = sub + 1;
+        }
+        if (allRepliesMated) return worstReply;
+      }
+      return null;
+    }
+
     function evalAtDepth(pos, depth) {
       if (typeof genMoves === "function" && genMoves(pos).length === 0) {
         const mated = typeof inCheck === "function" && inCheck(pos.b, pos.turn);
-        return mated ? (pos.turn === "w" ? -29999 : 29999) : 0;
+        return mated ? { cp: pos.turn === "w" ? -30000 : 30000, mate: 0 } : { cp: 0, mate: null };
       }
+
+      const mateLimit = depth >= 4 ? 3 : 2;
+      const sideMate = exactMateInMoves(pos, mateLimit);
+      if (sideMate !== null && sideMate > 0) {
+        const whiteMate = pos.turn === "w" ? sideMate : -sideMate;
+        return { cp: whiteMate > 0 ? 30000 - sideMate : -30000 + sideMate, mate: whiteMate };
+      }
+
+      if (typeof genMoves === "function" && typeof makeMove === "function") {
+        const legal = genMoves(pos);
+        let allLose = legal.length > 0;
+        let longestHold = 0;
+        for (const mv of legal) {
+          const oppMate = exactMateInMoves(makeMove(pos, mv), Math.min(2, mateLimit));
+          if (oppMate === null || oppMate <= 0) {
+            allLose = false;
+            break;
+          }
+          if (oppMate > longestHold) longestHold = oppMate;
+        }
+        if (allLose) {
+          const whiteMate = pos.turn === "w" ? -longestHold : longestHold;
+          return { cp: whiteMate > 0 ? 30000 - longestHold : -30000 + longestHold, mate: whiteMate };
+        }
+      }
+
       if (typeof search === "function") {
         const sideScore = search(pos, depth, -30000, 30000);
-        return pos.turn === "w" ? sideScore : -sideScore;
+        const cp = pos.turn === "w" ? sideScore : -sideScore;
+        if (Math.abs(cp) >= 28500) {
+          const base = Math.abs(cp) >= 29500 ? 30000 : 29000;
+          const moves = Math.max(1, Math.ceil(Math.max(1, base - Math.abs(cp)) / 2));
+          return { cp, mate: cp > 0 ? moves : -moves };
+        }
+        return { cp, mate: null };
       }
-      return 0;
+      return { cp: 0, mate: null };
     }
 
-    function paintBar(cp, isFlipped) {
-      let pct;
-      let text;
-      if (Math.abs(cp) >= 29000) {
-        pct = cp > 0 ? 100 : 0;
-        text = cp > 0 ? "+M" : "-M";
-      } else {
-        const clamped = Math.max(-1000, Math.min(1000, cp));
-        pct = 50 + (clamped / 1000) * 45;
-        const pawns = (cp / 100).toFixed(1);
-        text = cp > 0 ? "+" + pawns : pawns;
-      }
+    function paintBar(res, isFlipped) {
+      const cp = res.cp;
+      const pct = res.mate !== null
+        ? (cp >= 0 ? 100 : 0)
+        : 50 + (Math.max(-1000, Math.min(1000, cp)) / 1000) * 45;
+      const text = res.mate !== null
+        ? (res.mate === 0 ? (cp >= 0 ? "+M" : "-M") : (res.mate > 0 ? "+M" + res.mate : "-M" + Math.abs(res.mate)))
+        : (cp > 0 ? "+" + (cp / 100).toFixed(1) : (cp / 100).toFixed(1));
 
-      if (isFlipped) {
-        whiteFill.style.top = "0";
-        whiteFill.style.bottom = "auto";
-      } else {
-        whiteFill.style.bottom = "0";
-        whiteFill.style.top = "auto";
-      }
-      whiteFill.style.height = pct.toFixed(1) + "%";
+      ui.whiteFill.style.top = isFlipped ? "0" : "auto";
+      ui.whiteFill.style.bottom = isFlipped ? "auto" : "0";
+      ui.whiteFill.style.height = pct.toFixed(1) + "%";
 
       const whiteAdvantage = cp >= 0;
       const pinBottom = whiteAdvantage !== isFlipped;
-      labelEl.textContent = text;
-      labelEl.style.top = pinBottom ? "auto" : "5px";
-      labelEl.style.bottom = pinBottom ? "5px" : "auto";
-      labelEl.style.color = whiteAdvantage ? "#121b2b" : "#eef1f5";
+      ui.labelEl.textContent = text;
+      ui.labelEl.style.top = pinBottom ? "auto" : "5px";
+      ui.labelEl.style.bottom = pinBottom ? "5px" : "auto";
+      ui.labelEl.style.color = whiteAdvantage ? "#121b2b" : "#eef1f5";
     }
 
     function tick() {
-      if (!isAnalysisVisible()) {
-        bar.style.display = "none";
-        controls.style.display = "none";
+      const visible = isAnalysisVisible();
+      const stList = typeof states !== "undefined" && Array.isArray(states) ? states : null;
+      const idx = typeof current !== "undefined" ? Number(current) : 0;
+      const pos = visible && stList ? resolvePos(stList[idx], idx) : null;
+
+      if (!visible || !pos) {
+        ui.bar.style.display = "none";
+        ui.controls.style.display = "none";
         lastRenderSig = "hidden";
         return;
       }
 
-      const stList = typeof states !== "undefined" && Array.isArray(states) ? states : null;
-      const idx = typeof current !== "undefined" ? Number(current) : 0;
-      const pos = stList ? resolvePos(stList[idx], idx) : null;
-      if (!pos) {
-        bar.style.display = "none";
-        controls.style.display = "none";
-        return;
-      }
+      ui.bar.style.display = "block";
+      ui.controls.style.display = "flex";
 
-      bar.style.display = "block";
-      controls.style.display = "flex";
-
+      const depth = ui.getDepth();
       const isFlipped = typeof flipped !== "undefined" && Boolean(flipped);
-      const key = posKey(pos, selectedDepth);
+      const key = posKey(pos, depth);
       const sig = key + "|f=" + (isFlipped ? 1 : 0);
       if (sig === lastRenderSig) return;
       lastRenderSig = sig;
 
       if (evalCache.has(key)) {
-        statusEl.textContent = "d" + selectedDepth;
+        ui.statusEl.textContent = "d" + depth;
         paintBar(evalCache.get(key), isFlipped);
         return;
       }
 
       const token = ++pendingToken;
-      statusEl.textContent = "Рахую d" + selectedDepth + "...";
+      ui.statusEl.textContent = "Рахую d" + depth + "...";
       setTimeout(() => {
         if (token !== pendingToken) return;
-        const cp = evalAtDepth(pos, selectedDepth);
-        evalCache.set(key, cp);
+        const res = evalAtDepth(pos, depth);
+        evalCache.set(key, res);
         if (token !== pendingToken) return;
-        statusEl.textContent = "d" + selectedDepth;
-        paintBar(cp, isFlipped);
+        ui.statusEl.textContent = "d" + depth;
+        paintBar(res, isFlipped);
       }, 20);
     }
 
+    window.sfEvalBridge = {
+      isAnalysisVisible,
+      refresh: () => {
+        lastRenderSig = "";
+        tick();
+      }
+    };
+
     setInterval(tick, 180);
     tick();
+  })();
+</script>
+  <script>
+  (function () {
+    const controls = document.getElementById("sfDepthBar");
+    if (!controls || !controls.parentElement) return;
+
+    const historyBar = document.createElement("div");
+    historyBar.id = "sfHistoryBar";
+    historyBar.style.cssText =
+      "display:none;align-items:center;gap:6px;flex-wrap:wrap;font-size:12px;color:#eef1f5;";
+    historyBar.innerHTML =
+      '<select id="sfPastGames" style="max-width:250px;background:#121b2b;color:#eef1f5;' +
+      'border:1px solid #2b3a55;border-radius:6px;padding:4px 7px;font-size:12px;">' +
+      '<option value="">Мої партії...</option></select>' +
+      '<button id="sfRefreshGames" type="button" style="padding:4px 8px;border-radius:6px;' +
+      'background:#121b2b;color:#eef1f5;border:1px solid #2b3a55;cursor:pointer;font-size:12px;">Оновити</button>' +
+      '<button id="sfLoadGame" type="button" style="padding:4px 9px;border-radius:6px;' +
+      'background:#2f6f4e;color:#eef1f5;border:none;cursor:pointer;font-size:12px;font-weight:700;">Аналізувати</button>';
+
+    controls.insertAdjacentElement("afterend", historyBar);
+
+    const pastSelect = document.getElementById("sfPastGames");
+    const refreshBtn = document.getElementById("sfRefreshGames");
+    const loadBtn = document.getElementById("sfLoadGame");
+    const savedPgns = new Map();
+    let wasVisible = false;
+
+    async function loadPastGamesList() {
+      savedPgns.clear();
+      pastSelect.innerHTML = '<option value="">Мої партії...</option>';
+
+      if (typeof firebase !== "undefined" && firebase.apps.length) {
+        try {
+          const snap = await firebase.database().ref("games").limitToLast(40).once("value");
+          const all = snap.val() || {};
+          const myUid =
+            firebase.auth && firebase.auth().currentUser ? firebase.auth().currentUser.uid : null;
+          const myPid = typeof queuePlayerId !== "undefined" ? queuePlayerId : null;
+          const rows = Object.entries(all)
+            .filter(([, g]) => g && g.pgn && g.status !== "active")
+            .filter(([, g]) => {
+              if (!myUid && !myPid) return true;
+              return (
+                (myUid && (g.whiteUid === myUid || g.blackUid === myUid)) ||
+                (myPid && (g.whiteId === myPid || g.blackId === myPid))
+              );
+            })
+            .sort((a, b) => (b[1].updatedAt || 0) - (a[1].updatedAt || 0));
+
+          rows.forEach(([id, g]) => {
+            const key = "fb:" + id;
+            savedPgns.set(key, g.pgn);
+            const opt = document.createElement("option");
+            opt.value = key;
+            opt.textContent = (g.whiteName || "Білі") + " vs " + (g.blackName || "Чорні") + " (" + (g.result || "*") + ")";
+            pastSelect.appendChild(opt);
+          });
+        } catch (_) {}
+      }
+
+      for (let i = 0; i < localStorage.length; i++) {
+        const k = localStorage.key(i);
+        if (!k || !/history|games|ratings/i.test(k)) continue;
+        try {
+          const parsed = JSON.parse(localStorage.getItem(k) || "null");
+          const list = Array.isArray(parsed)
+            ? parsed
+            : parsed && Array.isArray(parsed.history)
+              ? parsed.history
+              : parsed && Array.isArray(parsed.games)
+                ? parsed.games
+                : [];
+          list.forEach((item, idx) => {
+            if (!item || !item.pgn) return;
+            const key = "ls:" + k + ":" + idx;
+            savedPgns.set(key, item.pgn);
+            const opt = document.createElement("option");
+            opt.value = key;
+            opt.textContent = (item.label || item.mode || "Партія") + " (" + (item.result || "*") + ")";
+            pastSelect.appendChild(opt);
+          });
+        } catch (_) {}
+      }
+    }
+
+    refreshBtn.addEventListener("click", loadPastGamesList);
+
+    loadBtn.addEventListener("click", () => {
+      const pgn = savedPgns.get(pastSelect.value);
+      if (!pgn) return;
+      const pgnBox = document.getElementById("pgnInput");
+      if (pgnBox) pgnBox.value = pgn;
+      if (typeof analyzePGN === "function") {
+        states = analyzePGN(pgn);
+        current = 0;
+        if (typeof renderMoves === "function") renderMoves();
+        if (typeof renderBoard === "function") renderBoard();
+      }
+      const analysisTab = document.getElementById("analysisTab");
+      if (analysisTab) analysisTab.click();
+      if (window.sfEvalBridge) window.sfEvalBridge.refresh();
+    });
+
+    setInterval(() => {
+      const visible =
+        controls.style.display !== "none" &&
+        (!window.sfEvalBridge || window.sfEvalBridge.isAnalysisVisible());
+      historyBar.style.display = visible ? "flex" : "none";
+      if (visible && !wasVisible) loadPastGamesList();
+      wasVisible = visible;
+    }, 220);
   })();
 </script>
 </body>
