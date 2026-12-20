@@ -3632,5 +3632,189 @@ const eloChange = isDraw ? 0 : (isWin ? 8 : -8);
     }, 220);
   })();
 </script>
+  <script>
+  (function () {
+    const BADGE_LIST = ["&", "~", "∆", "!+", ":!:", "+", "=", "`", "≠", "√", "?×", "--"];
+    const reviewGames = new Map();
+
+    const panel = document.createElement("div");
+    panel.id = "sfReviewPanel";
+    panel.style.cssText =
+      "width:min(92vw,512px);margin:10px auto;padding:10px;border-radius:8px;" +
+      "background:#121b2b;border:1px solid #2b3a55;color:#eef1f5;" +
+      "display:flex;flex-direction:column;gap:8px;font-size:13px;";
+    panel.innerHTML =
+      '<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">' +
+        '<strong style="color:#8cc865;">Огляд минулих партій</strong>' +
+        '<button id="sfReviewReload" type="button" style="padding:4px 9px;border-radius:6px;' +
+        'background:#1e293b;color:#eef1f5;border:1px solid #334155;cursor:pointer;font-size:12px;">Оновити список</button>' +
+      "</div>" +
+      '<div id="sfReviewList" style="display:flex;flex-direction:column;gap:5px;max-height:210px;overflow:auto;"></div>' +
+      '<div id="sfReviewSummary" style="display:none;padding:8px;border-radius:6px;' +
+      'background:#0d1420;border:1px solid #2b3a55;font-size:12px;line-height:1.5;"></div>';
+
+    const profileView = document.getElementById("profileView");
+    if (profileView) {
+      profileView.appendChild(panel);
+    } else if (document.body) {
+      document.body.appendChild(panel);
+    }
+
+    const listEl = document.getElementById("sfReviewList");
+    const summaryEl = document.getElementById("sfReviewSummary");
+    const reloadBtn = document.getElementById("sfReviewReload");
+
+    function formatDate(ts) {
+      const n = Number(ts);
+      if (!Number.isFinite(n) || n <= 0) return "";
+      const d = new Date(n);
+      const dd = String(d.getDate()).padStart(2, "0");
+      const mm = String(d.getMonth() + 1).padStart(2, "0");
+      return dd + "." + mm + "." + d.getFullYear();
+    }
+
+    function openGameReview(entry) {
+      if (!entry || !entry.pgn) return;
+      const pgnBox = document.getElementById("pgnInput");
+      if (pgnBox) pgnBox.value = entry.pgn;
+
+      if (typeof analyzePGN === "function") {
+        states = analyzePGN(entry.pgn);
+        current = 0;
+        if (typeof renderMoves === "function") renderMoves();
+        if (typeof renderBoard === "function") renderBoard();
+
+        const whiteCounts = {};
+        const blackCounts = {};
+        for (let i = 1; i < states.length; i++) {
+          const b = states[i] && states[i].badge;
+          if (!b) continue;
+          const bucket = i % 2 === 1 ? whiteCounts : blackCounts;
+          bucket[b] = (bucket[b] || 0) + 1;
+        }
+
+        const renderBadges = (counts) => {
+          const parts = BADGE_LIST.filter((b) => counts[b]).map((b) => b + ": " + counts[b]);
+          return parts.length ? parts.join(" · ") : "—";
+        };
+
+        const keyMoments = states
+          .map((st, idx) => ({ st, idx }))
+          .filter((x) => x.idx > 0 && x.st && ["?×", "--", "√", "≠", "∆", "!+", ":!:"].includes(x.st.badge));
+
+        summaryEl.style.display = "block";
+        summaryEl.innerHTML =
+          '<div style="font-weight:700;margin-bottom:4px;">' + entry.title + " (" + entry.result + ")</div>" +
+          "<div><strong>Білі:</strong> " + renderBadges(whiteCounts) + "</div>" +
+          "<div><strong>Чорні:</strong> " + renderBadges(blackCounts) + "</div>" +
+          '<div id="sfKeyMoves" style="display:flex;gap:5px;flex-wrap:wrap;margin-top:6px;"></div>';
+
+        const keyWrap = document.getElementById("sfKeyMoves");
+        keyMoments.forEach(({ st, idx }) => {
+          const btn = document.createElement("button");
+          btn.type = "button";
+          const moveNo = Math.ceil(idx / 2) + (idx % 2 === 1 ? ". " : "... ");
+          btn.textContent = moveNo + (st.san || "") + " " + st.badge;
+          btn.style.cssText =
+            "padding:3px 7px;border-radius:5px;background:#1e293b;color:#eef1f5;" +
+            "border:1px solid #334155;cursor:pointer;font-size:11px;";
+          btn.addEventListener("click", () => {
+            current = idx;
+            if (typeof renderMoves === "function") renderMoves();
+            if (typeof renderBoard === "function") renderBoard();
+            if (window.sfEvalBridge) window.sfEvalBridge.refresh();
+          });
+          keyWrap.appendChild(btn);
+        });
+      }
+
+      const analysisTab = document.getElementById("analysisTab");
+      if (analysisTab) analysisTab.click();
+      if (window.sfEvalBridge) window.sfEvalBridge.refresh();
+    }
+
+    async function loadReviewGames() {
+      reviewGames.clear();
+      const collected = [];
+
+      if (typeof firebase !== "undefined" && firebase.apps.length) {
+        try {
+          const snap = await firebase.database().ref("games").limitToLast(50).once("value");
+          const all = snap.val() || {};
+          const myUid =
+            firebase.auth && firebase.auth().currentUser ? firebase.auth().currentUser.uid : null;
+          const myPid = typeof queuePlayerId !== "undefined" ? queuePlayerId : null;
+
+          Object.entries(all).forEach(([id, g]) => {
+            if (!g || !g.pgn || g.status === "active") return;
+            const isMine =
+              (!myUid && !myPid) ||
+              (myUid && (g.whiteUid === myUid || g.blackUid === myUid)) ||
+              (myPid && (g.whiteId === myPid || g.blackId === myPid));
+            if (!isMine) return;
+            collected.push({
+              id: "fb:" + id,
+              title: (g.whiteName || "Білі") + " vs " + (g.blackName || "Чорні"),
+              result: g.result || "*",
+              ts: Number(g.updatedAt) || 0,
+              pgn: g.pgn
+            });
+          });
+        } catch (_) {}
+      }
+
+      for (let i = 0; i < localStorage.length; i++) {
+        const k = localStorage.key(i);
+        if (!k || !/history|games|ratings/i.test(k)) continue;
+        try {
+          const parsed = JSON.parse(localStorage.getItem(k) || "null");
+          const list = Array.isArray(parsed)
+            ? parsed
+            : parsed && Array.isArray(parsed.history)
+              ? parsed.history
+              : parsed && Array.isArray(parsed.games)
+                ? parsed.games
+                : [];
+          list.forEach((item, idx) => {
+            if (!item || !item.pgn) return;
+            collected.push({
+              id: "ls:" + k + ":" + idx,
+              title: item.label || item.mode || "Локальна партія",
+              result: item.result || "*",
+              ts: Number(item.ts || item.updatedAt || item.date) || 0,
+              pgn: item.pgn
+            });
+          });
+        } catch (_) {}
+      }
+
+      collected.sort((a, b) => b.ts - a.ts);
+      listEl.innerHTML = "";
+
+      if (!collected.length) {
+        listEl.innerHTML = '<div style="color:#94a3b8;font-size:12px;">Завершених партій із PGN поки не знайдено.</div>';
+        return;
+      }
+
+      collected.forEach((entry) => {
+        reviewGames.set(entry.id, entry);
+        const btn = document.createElement("button");
+        btn.type = "button";
+        const dateStr = formatDate(entry.ts);
+        btn.textContent = (dateStr ? dateStr + " · " : "") + entry.title + " · " + entry.result;
+        btn.style.cssText =
+          "text-align:left;padding:7px 9px;border-radius:6px;background:#0d1420;" +
+          "color:#eef1f5;border:1px solid #2b3a55;cursor:pointer;font-size:12px;";
+        btn.addEventListener("click", () => openGameReview(entry));
+        listEl.appendChild(btn);
+      });
+    }
+
+    reloadBtn.addEventListener("click", loadReviewGames);
+    const profileTab = document.getElementById("profileTab");
+    if (profileTab) profileTab.addEventListener("click", loadReviewGames);
+    loadReviewGames();
+  })();
+</script>
 </body>
 </html>
