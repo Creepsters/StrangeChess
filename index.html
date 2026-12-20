@@ -32,6 +32,34 @@
       gap: 10px;
       align-items: center;
     }
+    .game-clocks {
+      width: min(92vw, 512px);
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+    }
+    .game-clock {
+      min-height: 46px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      border: 1px solid #ffffff22;
+      border-radius: 8px;
+      background: #061c32;
+      color: #eef1f5;
+      font-size: 22px;
+      font-weight: 800;
+      font-variant-numeric: tabular-nums;
+    }
+    .game-clock.active {
+      border-color: #83c940;
+      box-shadow: 0 0 0 2px #83c94030;
+      background: #123d35;
+    }
+    .game-clock.low {
+      color: #ffb4a8;
+      border-color: #d66b5c;
+    }
     .board {
       width: min(92vw, 512px);
       height: min(92vw, 512px);
@@ -295,6 +323,67 @@
       padding: 8px;
       font-size: 13px;
     }
+    .profile-card {
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+      padding: 18px;
+      border: 1px solid #54718c99;
+      border-radius: 14px;
+      background: linear-gradient(155deg, #082947, #061c32);
+      box-shadow: 0 14px 36px #0006;
+    }
+    .profile-header {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+    .profile-avatar {
+      display: grid;
+      width: 58px;
+      height: 58px;
+      place-items: center;
+      border-radius: 50%;
+      background: linear-gradient(145deg, #73c94a, #24653e);
+      font-size: 30px;
+    }
+    .profile-name {
+      font-size: 20px;
+      font-weight: 800;
+    }
+    .profile-elo {
+      font-size: 34px;
+      font-weight: 800;
+      color: #a6dd72;
+    }
+    .profile-stats {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 8px;
+    }
+    .profile-stat {
+      padding: 10px 6px;
+      border: 1px solid #ffffff20;
+      border-radius: 9px;
+      background: #ffffff0d;
+      text-align: center;
+    }
+    .profile-stat strong {
+      display: block;
+      font-size: 18px;
+    }
+    .profile-game-list {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+    .profile-game {
+      padding: 8px 10px;
+      border: 1px solid #ffffff16;
+      border-radius: 8px;
+      background: #0002;
+      font-size: 13px;
+    }
     .history {
       display: flex;
       flex-direction: column;
@@ -308,6 +397,10 @@
 </head>
 <body>
   <div id="boardWrap" class="board-wrap" hidden>
+    <div id="gameClocks" class="game-clocks" hidden>
+      <div id="whiteClock" class="game-clock">10:00</div>
+      <div id="blackClock" class="game-clock">10:00</div>
+    </div>
     <div id="board" class="board"></div>
     <div class="controls">
       <button id="firstBtn">|&lt;</button>
@@ -325,6 +418,7 @@
     <div class="tabs">
       <button id="gameTab" class="primary">Гра</button>
       <button id="analysisTab">Аналізатор</button>
+      <button id="profileTab">Профіль</button>
     </div>
     <section id="gameView" class="view active">
       <header class="menu-brand"><span class="brand-mark">♞</span><span>StrangeChess</span><span aria-label="Україна">🇺🇦</span></header>
@@ -395,6 +489,26 @@
       <div id="ratings" hidden></div>
       <div id="historyHeading" class="row-actions" hidden><strong>Мої партії</strong></div>
       <div id="history" class="history" hidden></div>
+    </section>
+    <section id="profileView" class="view">
+      <div class="profile-card">
+        <div class="profile-header">
+          <div class="profile-avatar" aria-hidden="true">♞</div>
+          <div>
+            <div id="profileName" class="profile-name">Гравець</div>
+            <div id="profileElo" class="profile-elo">500 Elo</div>
+          </div>
+        </div>
+        <div class="profile-stats">
+          <div class="profile-stat"><strong id="profileWins">0</strong>Перемоги</div>
+          <div class="profile-stat"><strong id="profileDraws">0</strong>Нічиї</div>
+          <div class="profile-stat"><strong id="profileLosses">0</strong>Поразки</div>
+        </div>
+        <div id="profileWinRate" class="muted">Відсоток перемог: 0%</div>
+        <div id="profileGameList" class="profile-game-list">
+          <div class="muted">Завершених партій поки немає.</div>
+        </div>
+      </div>
     </section>
     <section id="analysisView" class="view">
       <textarea id="pgnInput" placeholder="Встав сюди будь-який PGN із Chess.com або Lichess...">1. d4 d5 2. Nd2 Nc6 3. Ngf3 Bf5 4. e3 e6 5. a3 Qf6 6. c4 O-O-O 7. Be2 Bd6 8. c5 Be7 9. O-O g5 10. Qb3 g4 11. Ne1 Nh6 12. Ba6 Kd7 13. Bxb7 Rb8 14. Bxc6+ Kxc6 15. Qa4+ Rb5 16. Qxa7 e5 17. a4 Rb7 18. Qa6+ Rb6 19. Qa7 exd4 20. cxb6 cxb6 21. a5 b5 22. exd4 Bd7 23. Qb6# 1-0</textarea>
@@ -519,6 +633,12 @@
     let liveGameData = null;
     let livePositionKey = null;
     let movePending = false;
+    let clockInterval = null;
+    let clockLastTick = 0;
+    let clockActiveColor = "w";
+    let clockTimedOut = false;
+    let whiteClockSeconds = 600;
+    let blackClockSeconds = 600;
     const hasDatabaseUrl = Boolean(FIREBASE_CONFIG.databaseURL) &&
       FIREBASE_CONFIG.databaseURL !== "PASTE_YOUR_RTDB_URL_HERE";
     if (window.firebase) {
@@ -1204,6 +1324,90 @@
         pos.castling.bQ + "|" + (pos.ep ? pos.ep.join(",") : "-");
     }
 
+    function formatClock(seconds) {
+      const safeSeconds = Math.max(0, Math.ceil(seconds));
+      const minutes = Math.floor(safeSeconds / 60);
+      const remainder = safeSeconds % 60;
+      return String(minutes).padStart(2, "0") + ":" + String(remainder).padStart(2, "0");
+    }
+
+    function renderClocks() {
+      const whiteClock = document.getElementById("whiteClock");
+      const blackClock = document.getElementById("blackClock");
+      const activeColor = states[current] ? states[current].pos.turn : "w";
+      whiteClock.textContent = formatClock(whiteClockSeconds);
+      blackClock.textContent = formatClock(blackClockSeconds);
+      whiteClock.classList.toggle("active", Boolean(game && !game.finished && activeColor === "w"));
+      blackClock.classList.toggle("active", Boolean(game && !game.finished && activeColor === "b"));
+      whiteClock.classList.toggle("low", whiteClockSeconds <= 30);
+      blackClock.classList.toggle("low", blackClockSeconds <= 30);
+    }
+
+    function syncClock(activeColor = clockActiveColor) {
+      if (!clockInterval || !game || game.finished) return;
+      const now = Date.now();
+      const elapsedSeconds = Math.max(0, now - clockLastTick) / 1000;
+      clockLastTick = now;
+      const tickingColor = clockActiveColor;
+      if (tickingColor === "w") whiteClockSeconds -= elapsedSeconds;
+      else blackClockSeconds -= elapsedSeconds;
+      clockActiveColor = activeColor;
+
+      const remaining = tickingColor === "w" ? whiteClockSeconds : blackClockSeconds;
+      if (remaining <= 0) {
+        if (tickingColor === "w") whiteClockSeconds = 0;
+        else blackClockSeconds = 0;
+        renderClocks();
+        if (!clockTimedOut) {
+          clockTimedOut = true;
+          if (game.mode === "online") finishOnlineTimeout(tickingColor);
+          else finishGame(tickingColor === "w" ? "0-1" : "1-0", "закінчився час");
+        }
+        return;
+      }
+      renderClocks();
+    }
+
+    function stopClock() {
+      if (clockInterval) window.clearInterval(clockInterval);
+      clockInterval = null;
+      clockLastTick = 0;
+      renderClocks();
+    }
+
+    function startClock(seconds, activeColor = (states[current] ? states[current].pos.turn : "w")) {
+      stopClock();
+      whiteClockSeconds = Math.max(0, Number(seconds));
+      blackClockSeconds = whiteClockSeconds;
+      clockActiveColor = activeColor;
+      clockTimedOut = false;
+      clockLastTick = Date.now();
+      document.getElementById("gameClocks").hidden = false;
+      renderClocks();
+      clockInterval = window.setInterval(() => {
+        if (!game || game.finished) {
+          stopClock();
+          return;
+        }
+        syncClock();
+      }, 100);
+    }
+
+    function syncOnlineClock(data) {
+      if (!Number.isFinite(Number(data.whiteTimeMs)) ||
+          !Number.isFinite(Number(data.blackTimeMs)) ||
+          !Number.isFinite(Number(data.clockStartedAt))) return;
+      const activeColor = data.clockTurn === "b" ? "b" : "w";
+      const elapsedSeconds = Math.max(0, Date.now() - Number(data.clockStartedAt)) / 1000;
+      whiteClockSeconds = Math.max(0, Number(data.whiteTimeMs) / 1000 -
+        (activeColor === "w" ? elapsedSeconds : 0));
+      blackClockSeconds = Math.max(0, Number(data.blackTimeMs) / 1000 -
+        (activeColor === "b" ? elapsedSeconds : 0));
+      clockActiveColor = activeColor;
+      clockLastTick = Date.now();
+      renderClocks();
+    }
+
     function isInsufficientMaterial(pos) {
       const pieces = [];
       for (let r = 0; r < 8; r++) {
@@ -1258,6 +1462,7 @@
             blackName: String(data.blackName || (localWhite ? "Суперник" : currentPlayerName())),
             finished: false
           };
+          startClock(Number(data.timeControl) || selectedTimeControl);
           setActiveView("game");
           showGameInterface();
           document.getElementById("boardWrap").hidden = false;
@@ -1268,6 +1473,13 @@
           livePositionKey = positionKey(states[current].pos);
           selectedSquare = null;
           document.getElementById("pgnInput").value = data.pgn || "";
+          if (Number.isFinite(Number(data.whiteTimeMs)) &&
+              Number.isFinite(Number(data.blackTimeMs)) &&
+              Number.isFinite(Number(data.clockStartedAt))) {
+            syncOnlineClock(data);
+          } else {
+            syncClock(states[current].pos.turn);
+          }
           renderMoves();
           renderBoard();
         } catch (error) {
@@ -1302,6 +1514,23 @@
           if (!data || data.status !== "active" || (data.pgn || "") !== expectedPgn) return;
           const turnId = states[current].pos.turn === "w" ? data.whiteId : data.blackId;
           if (turnId !== currentQueuePlayerId()) return;
+          const movingColor = states[current].pos.turn;
+          const timeKey = movingColor === "w" ? "whiteTimeMs" : "blackTimeMs";
+          const startedAt = Number(data.clockStartedAt) || Date.now();
+          const remainingMs = Number.isFinite(Number(data[timeKey]))
+            ? Number(data[timeKey]) - Math.max(0, Date.now() - startedAt)
+            : Number(data.timeControl) * 1000 - Math.max(0, Date.now() - startedAt);
+          if (remainingMs <= 0) {
+            data[timeKey] = 0;
+            data.status = "finished";
+            data.result = movingColor === "w" ? "0-1" : "1-0";
+            data.finishReason = "закінчився час";
+            data.updatedAt = Date.now();
+            return data;
+          }
+          data[timeKey] = remainingMs;
+          data.clockTurn = opp(movingColor);
+          data.clockStartedAt = Date.now();
           data.pgn = newPgn;
           data.updatedAt = Date.now();
           if (result) {
@@ -1318,6 +1547,34 @@
         movePending = false;
         renderBoard();
         if (moveError) showStatus(moveError);
+      }
+    }
+
+    async function finishOnlineTimeout(color) {
+      if (!liveGameRef || !game || game.mode !== "online" || game.finished) return;
+      try {
+        const transaction = await liveGameRef.transaction((data) => {
+          if (!data || data.status !== "active") return;
+          const activeColor = data.clockTurn === "b" ? "b" : "w";
+          if (activeColor !== color) return;
+          const timeKey = color === "w" ? "whiteTimeMs" : "blackTimeMs";
+          const remainingMs = Number(data[timeKey]);
+          const elapsedMs = Math.max(0, Date.now() - Number(data.clockStartedAt || Date.now()));
+          if (!Number.isFinite(remainingMs) || remainingMs - elapsedMs > 0) return;
+          data[timeKey] = 0;
+          data.status = "finished";
+          data.result = color === "w" ? "0-1" : "1-0";
+          data.finishReason = "закінчився час";
+          data.updatedAt = Date.now();
+          return data;
+        });
+        if (!transaction.committed) {
+          clockTimedOut = false;
+          if (liveGameData) syncOnlineClock(liveGameData);
+        }
+      } catch (error) {
+        clockTimedOut = false;
+        showStatus("Не вдалося завершити онлайн-партію за часом: " + error.message);
       }
     }
 
@@ -1421,6 +1678,10 @@
           whiteName: currentPlayerName(),
           blackName: String(opponent.entry.displayName || "Суперник"),
           timeControl: activeQueueTimeControl,
+          whiteTimeMs: activeQueueTimeControl * 1000,
+          blackTimeMs: activeQueueTimeControl * 1000,
+          clockTurn: "w",
+          clockStartedAt: Date.now(),
           pgn: "",
           status: "active",
           updatedAt: Date.now()
@@ -1714,7 +1975,7 @@
             }
           });
 
-          if (sqName === st.to && st.badge && BADGE_FILES[st.badge]) {
+          if ((!game || game.finished) && sqName === st.to && st.badge && BADGE_FILES[st.badge]) {
             const img = document.createElement("img");
             img.className = "badge";
             img.src = "badges_png/" + BADGE_FILES[st.badge];
@@ -1738,10 +1999,12 @@
         });
       });
 
-           const label = st.badge && BADGE_NAMES[st.badge] ? " — " + BADGE_NAMES[st.badge] + " (" + st.badge + ")" : "";
+      const label = (!game || game.finished) && st.badge && BADGE_NAMES[st.badge]
+        ? " — " + BADGE_NAMES[st.badge] + " (" + st.badge + ")" : "";
       document.getElementById("status").textContent =
         current === 0 ? "Початкова позиція" : "Хід " + Math.ceil(current / 2) + ": " + st.san + label;
-      document.getElementById("explanation").textContent = explainSelectedMove(st);
+      document.getElementById("explanation").textContent =
+        game && !game.finished ? "Пояснення значків доступні після завершення партії." : explainSelectedMove(st);
 
       document.querySelectorAll(".mv").forEach((el) => {
         el.classList.toggle("active", Number(el.dataset.idx) === current);
@@ -1767,7 +2030,7 @@
             cell.appendChild(txt);
 
             const b = states[idx].badge;
-            if (b && BADGE_FILES[b]) {
+            if ((!game || game.finished) && b && BADGE_FILES[b]) {
               const icon = document.createElement("img");
               icon.src = "badges_png/" + BADGE_FILES[b];
               icon.alt = b;
@@ -1789,6 +2052,7 @@
     const DEFAULT_RATINGS = () => ({
       bots: { rating: 500, wins: 0, draws: 0, losses: 0 },
       friends: { rating: 500, wins: 0, draws: 0, losses: 0 },
+      profile: { rating: 500, wins: 0, draws: 0, losses: 0 },
       appliedGameIds: []
     });
 
@@ -1818,8 +2082,11 @@
       activeView = view;
       document.getElementById("gameView").classList.toggle("active", view === "game");
       document.getElementById("analysisView").classList.toggle("active", view === "analysis");
+      document.getElementById("profileView").classList.toggle("active", view === "profile");
       document.getElementById("gameTab").classList.toggle("primary", view === "game");
       document.getElementById("analysisTab").classList.toggle("primary", view === "analysis");
+      document.getElementById("profileTab").classList.toggle("primary", view === "profile");
+      if (view === "profile") renderProfile();
     }
 
     function showGameInterface() {
@@ -1880,6 +2147,7 @@
         document.getElementById("accountStatus").textContent =
           "Увійдіть або створіть акаунт: email, пароль та ім'я гравця.";
       }
+      renderProfile();
     }
 
     async function createAccount() {
@@ -1979,6 +2247,15 @@
         showStatus("Дані рейтингу пошкоджені; використано початковий рейтинг 500.");
         return DEFAULT_RATINGS();
       }
+      if (!data.profile) {
+        data.profile = {
+          rating: data.friends.rating,
+          wins: data.bots.wins + data.friends.wins,
+          draws: data.bots.draws + data.friends.draws,
+          losses: data.bots.losses + data.friends.losses
+        };
+        writeStorage(RATING_KEY, data);
+      }
       return data;
     }
 
@@ -2005,6 +2282,41 @@
           card.appendChild(reset);
         }
         wrap.appendChild(card);
+      });
+      renderProfile();
+    }
+
+    function renderProfile() {
+      const data = getRatings();
+      const profile = data.profile || data.friends;
+      document.getElementById("profileName").textContent = currentPlayerName();
+      document.getElementById("profileElo").textContent = profile.rating + " Elo";
+      document.getElementById("profileWins").textContent = profile.wins;
+      document.getElementById("profileDraws").textContent = profile.draws;
+      document.getElementById("profileLosses").textContent = profile.losses;
+      const total = profile.wins + profile.draws + profile.losses;
+      const winRate = total ? Math.round(profile.wins / total * 100) : 0;
+      document.getElementById("profileWinRate").textContent =
+        "Відсоток перемог: " + winRate + "% · Партій: " + total;
+
+      const list = document.getElementById("profileGameList");
+      list.innerHTML = "";
+      const entries = readStorage(HISTORY_KEY, []);
+      if (!Array.isArray(entries) || !entries.length) {
+        const empty = document.createElement("div");
+        empty.className = "muted";
+        empty.textContent = "Завершених партій поки немає.";
+        list.appendChild(empty);
+        return;
+      }
+      entries.slice(0, 8).forEach((entry) => {
+        const item = document.createElement("div");
+        item.className = "profile-game";
+        const date = new Date(entry.date).toLocaleDateString("uk-UA");
+        item.textContent = date + " · " +
+          (entry.mode === "bot" ? "Бот " + entry.opponentElo : entry.mode === "online" ? "Онлайн" : "Друг") +
+          " · " + entry.result;
+        list.appendChild(item);
       });
     }
 
@@ -2061,7 +2373,8 @@
       const lastMove = Number.isInteger(endIndex) ? Math.min(endIndex, states.length - 1) : states.length - 1;
       for (let i = 1; i <= lastMove; i++) {
         if (i % 2 === 1) moves.push(Math.ceil(i / 2) + ".");
-        moves.push(states[i].san + (states[i].badge ? " {" + states[i].badge + "}" : ""));
+        const showBadge = (!game || game.finished) && states[i].badge;
+        moves.push(states[i].san + (showBadge ? " {" + states[i].badge + "}" : ""));
       }
       return headers.join("\n") + "\n\n" + moves.join(" ") + (moves.length ? " " : "") + result;
     }
@@ -2116,14 +2429,23 @@
       if (data.appliedGameIds.includes(game.id)) return;
       const category = game.mode === "bot" ? "bots" : "friends";
       const entry = data[category];
-      const opponentElo = game.mode === "bot" ? game.botElo : game.friendElo;
-      const score = result === "1/2-1/2" ? 0.5 :
-        (result === (game.playerColor === "w" ? "1-0" : "0-1") ? 1 : 0);
-      const expected = 1 / (1 + Math.pow(10, (opponentElo - entry.rating) / 400));
-      entry.rating = Math.round(entry.rating + 32 * (score - expected));
-      if (score === 1) entry.wins++;
-      else if (score === 0.5) entry.draws++;
-      else entry.losses++;
+      const isDraw = result === "1/2-1/2";
+      const isWin = result === (game.playerColor === "w" ? "1-0" : "0-1");
+      const eloChange = isDraw ? 0 : (isWin ? 8 : -8);
+
+      entry.rating = Math.max(100, entry.rating + eloChange);
+      if (!data.profile) data.profile = { rating: 500, wins: 0, draws: 0, losses: 0 };
+      data.profile.rating = Math.max(100, data.profile.rating + eloChange);
+      if (isWin) {
+        entry.wins++;
+        data.profile.wins++;
+      } else if (isDraw) {
+        entry.draws++;
+        data.profile.draws++;
+      } else {
+        entry.losses++;
+        data.profile.losses++;
+      }
       data.appliedGameIds.push(game.id);
       writeStorage(RATING_KEY, data);
       renderRatings();
@@ -2131,6 +2453,7 @@
 
     function finishGame(result, reason) {
       if (!game || game.finished) return;
+      stopClock();
       states = states.slice(0, current + 1);
       current = states.length - 1;
       game.finished = true;
@@ -2157,6 +2480,8 @@
     }
 
     function afterLiveMove() {
+      syncClock(states[current].pos.turn);
+      if (game && game.finished) return;
       renderMoves();
       renderBoard();
       updateGameInfo();
@@ -2251,12 +2576,14 @@
           (mode === "bot" ? botElo : friendElo),
         whiteName: color === "w" ? currentPlayerName() : (mode === "bot" ? "StrangeFish " + botElo : "Друг"),
         blackName: color === "b" ? currentPlayerName() : (mode === "bot" ? "StrangeFish " + botElo : "Друг"),
+        timeControl: selectedTimeControl,
         finished: false
       };
       const initial = startPos();
       states = [{ b: initial.b, pos: initial, from: null, to: null, san: "Старт", badge: null }];
       current = 0;
       selectedSquare = null;
+      startClock(selectedTimeControl);
       renderMoves();
       renderBoard();
       document.getElementById("boardWrap").hidden = false;
@@ -2283,12 +2610,18 @@
         showStatus("Посилання доступне для партій із другом.");
         return;
       }
+      syncClock(states[current].pos.turn);
       const nextColor = states[current].pos.turn;
       const payload = {
         v: 1,
         id: game.id,
         pgn: buildPgn(game.finished ? game.result : "*", current),
         playerColor: nextColor,
+        timeControl: game.timeControl || selectedTimeControl,
+        whiteTimeMs: Math.max(0, Math.round(whiteClockSeconds * 1000)),
+        blackTimeMs: Math.max(0, Math.round(blackClockSeconds * 1000)),
+        clockTurn: nextColor,
+        clockStartedAt: Date.now(),
         whiteElo: game.whiteElo,
         blackElo: game.blackElo,
         whiteColor: "w",
@@ -2344,8 +2677,12 @@
           blackElo: normalizeElo(payload.blackElo),
           whiteName: String(payload.whiteName || "Білі"),
           blackName: String(payload.blackName || "Чорні"),
+          timeControl: TIME_CONTROLS.includes(Number(payload.timeControl))
+            ? Number(payload.timeControl) : selectedTimeControl,
           finished: false
         };
+        startClock(game.timeControl, states[current].pos.turn);
+        syncOnlineClock(payload);
         document.getElementById("opponentMode").value = "friend";
         document.getElementById("opponentMode").onchange();
         document.getElementById("sideChoice").value = game.playerColor;
@@ -2386,6 +2723,7 @@
 
     document.getElementById("gameTab").onclick = () => setActiveView("game");
     document.getElementById("analysisTab").onclick = () => setActiveView("analysis");
+    document.getElementById("profileTab").onclick = () => setActiveView("profile");
     document.getElementById("newGameBtn").onclick = startGame;
     document.getElementById("startQueueBtn").onclick = () => {
       if (!searching) startSearching();
@@ -2456,6 +2794,7 @@
     selectTimeControl(selectedTimeControl);
     renderRatings();
     renderHistory();
+    renderProfile();
     document.getElementById("opponentMode").onchange();
     if (!loadSharedGame()) {
       const initial = startPos();
