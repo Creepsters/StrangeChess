@@ -2917,14 +2917,16 @@ const eloChange = isDraw ? 0 : (isWin ? 8 : -8);
   <script>
   (function () {
     const DEFAULT_PFP = "DefaultPng.png";
-      "data:image/svg+xml;utf8," +
-      encodeURIComponent(
-        '<svg xmlns="http://w3.org" viewBox="0 0 96 96">' +
-          '<rect width="96" height="96" rx="18" fill="#121b2b"/>' +
-          '<circle cx="48" cy="36" r="18" fill="#739552"/>' +
-          '<path d="M18 82c4-18 16-26 30-26s26 8 30 26" fill="#739552"/>' +
-        "</svg>"
-      );
+
+    document.querySelectorAll("#profileView *").forEach((el) => {
+      if (el.children.length === 0 && el.textContent.trim() === "♘") {
+        el.innerHTML =
+          '<img src="' +
+          DEFAULT_PFP +
+          '" alt="Avatar" style="width:100%;height:100%;border-radius:50%;object-fit:cover;background:#ebecd0;padding:4px;">';
+      }
+    });
+
 
     const avatarCache = new Map();
 
