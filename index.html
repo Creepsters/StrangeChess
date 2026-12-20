@@ -3246,5 +3246,115 @@ const eloChange = isDraw ? 0 : (isWin ? 8 : -8);
     }, 250);
   })();
 </script>
+  <script>
+  (function () {
+    const boardEl = document.getElementById("board");
+    if (!boardEl || !boardEl.parentElement) return;
+
+    const row = document.createElement("div");
+    row.style.cssText = "display:flex;align-items:stretch;gap:8px;width:fit-content;max-width:96vw;";
+    boardEl.parentElement.insertBefore(row, boardEl);
+
+    const bar = document.createElement("div");
+    bar.id = "sfEvalBar";
+    bar.style.cssText =
+      "display:none;position:relative;width:26px;min-height:240px;border-radius:6px;" +
+      "overflow:hidden;border:1px solid #2b3a55;background:#1a1e24;flex-shrink:0;" +
+      "font-size:10px;font-weight:800;line-height:1;user-select:none;";
+    bar.innerHTML =
+      '<div id="sfEvalWhite" style="position:absolute;left:0;right:0;bottom:0;height:50%;' +
+      'background:#ebecd0;transition:height 160ms ease;"></div>' +
+      '<div id="sfEvalLabel" style="position:absolute;left:0;right:0;top:5px;' +
+      'text-align:center;color:#eef1f5;z-index:2;letter-spacing:-0.3px;">0.0</div>';
+
+    row.appendChild(bar);
+    row.appendChild(boardEl);
+
+    const whiteFill = document.getElementById("sfEvalWhite");
+    const labelEl = document.getElementById("sfEvalLabel");
+    const evalCache = new Map();
+
+    function isAnalysisVisible() {
+      const lg = typeof liveGameData !== "undefined" ? liveGameData : null;
+      if (lg && lg.status === "active") return false;
+      if (typeof game !== "undefined" && game && game.mode === "bot" && !game.finished) return false;
+      return true;
+    }
+
+    function getWhiteCp(pos) {
+      if (!pos) return 0;
+      const key =
+        typeof positionKey === "function"
+          ? positionKey(pos)
+          : JSON.stringify(pos.b) + pos.turn;
+      if (evalCache.has(key)) return evalCache.get(key);
+
+      let whiteCp = 0;
+      if (typeof genMoves === "function" && genMoves(pos).length === 0) {
+        const mated = typeof inCheck === "function" && inCheck(pos.b, pos.turn);
+        whiteCp = mated ? (pos.turn === "w" ? -29999 : 29999) : 0;
+      } else if (typeof search === "function") {
+        const sideScore = search(pos, 1, -30000, 30000);
+        whiteCp = pos.turn === "w" ? sideScore : -sideScore;
+      }
+
+      evalCache.set(key, whiteCp);
+      return whiteCp;
+    }
+
+    function updateEvalBar() {
+      if (!isAnalysisVisible() || typeof states === "undefined" || typeof current === "undefined") {
+        bar.style.display = "none";
+        return;
+      }
+      const st = states[current];
+      if (!st || !st.pos) {
+        bar.style.display = "none";
+        return;
+      }
+
+      bar.style.display = "block";
+      const cp = getWhiteCp(st.pos);
+      const isFlipped = typeof flipped !== "undefined" && Boolean(flipped);
+
+      let pct;
+      let text;
+      if (Math.abs(cp) >= 29000) {
+        pct = cp > 0 ? 100 : 0;
+        text = cp > 0 ? "+M" : "-M";
+      } else {
+        const clamped = Math.max(-1000, Math.min(1000, cp));
+        pct = 50 + (clamped / 1000) * 45;
+        const pawns = (cp / 100).toFixed(1);
+        text = cp > 0 ? "+" + pawns : pawns;
+      }
+
+      if (isFlipped) {
+        whiteFill.style.top = "0";
+        whiteFill.style.bottom = "auto";
+      } else {
+        whiteFill.style.bottom = "0";
+        whiteFill.style.top = "auto";
+      }
+      whiteFill.style.height = pct.toFixed(1) + "%";
+
+      const whiteAdvantage = cp >= 0;
+      const pinBottom = whiteAdvantage !== isFlipped;
+      labelEl.textContent = text;
+      labelEl.style.top = pinBottom ? "auto" : "5px";
+      labelEl.style.bottom = pinBottom ? "5px" : "auto";
+      labelEl.style.color = whiteAdvantage ? "#121b2b" : "#eef1f5";
+    }
+
+    const prevRender = window.renderBoard;
+    if (typeof prevRender === "function") {
+      window.renderBoard = function () {
+        prevRender();
+        updateEvalBar();
+      };
+    }
+    updateEvalBar();
+  })();
+</script>
 </body>
 </html>
