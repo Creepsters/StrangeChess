@@ -5244,5 +5244,517 @@ const eloChange = isDraw ? 0 : (isWin ? 8 : -8);
     }
   })();
 </script>
+  <script>
+  (function () {
+    if (window.__sfChallengeReady) return;
+    window.__sfChallengeReady = true;
+
+    const wrap = document.createElement("div");
+    wrap.id = "sfChallengeBar";
+    wrap.style.cssText =
+      "width:min(92vw,512px);margin:6px auto;padding:8px 10px;border-radius:8px;" +
+      "background:#121b2b;border:1px solid #2b3a55;display:flex;align-items:center;" +
+      "gap:8px;flex-wrap:wrap;font-size:13px;color:#eef1f5;";
+    wrap.innerHTML =
+      '<button id="sfCreateChallengeBtn" type="button" style="background:#2f6f4e;color:#eef1f5;' +
+      'border:none;border-radius:6px;padding:6px 10px;cursor:pointer;font-weight:700;">Викликати друга</button>' +
+      '<span id="sfChallengeStatus" style="font-size:12px;color:#94a3b8;"></span>';
+
+    const boardEl = document.getElementById("board");
+    if (boardEl && boardEl.parentElement) {
+      boardEl.parentElement.insertBefore(wrap, boardEl);
+    } else {
+      document.body.appendChild(wrap);
+    }
+
+    const btn = document.getElementById("sfCreateChallengeBtn");
+    const statusEl = document.getElementById("sfChallengeStatus");
+
+    function getDb() {
+      return typeof firebase !== "undefined" && firebase.apps.length ? firebase.database() : null;
+    }
+
+    function myInfo() {
+      const uid =
+        typeof firebase !== "undefined" && firebase.auth && firebase.auth().currentUser
+          ? firebase.auth().currentUser.uid
+          : null;
+      const pid = typeof queuePlayerId !== "undefined" && queuePlayerId ? queuePlayerId : uid || "p-" + Date.now().toString(36);
+      const name =
+        typeof currentPlayerName === "function" ? String(currentPlayerName()).trim() || "Гравець" : "Гравець";
+      const elo =
+        typeof currentFriendsElo === "function" && Number.isFinite(Number(currentFriendsElo()))
+          ? Number(currentFriendsElo())
+          : 500;
+      return { uid, pid, name, elo };
+    }
+
+    function enterGame(gameId) {
+      if (typeof joinOnlineGame === "function") {
+        joinOnlineGame(gameId);
+      } else {
+        const u = new URL(location.href);
+        u.searchParams.delete("challenge");
+        u.searchParams.set("game", gameId);
+        location.href = u.toString();
+      }
+    }
+
+    btn.addEventListener("click", async () => {
+      const db = getDb();
+      if (!db) {
+        statusEl.textContent = "Firebase ще завантажується...";
+        return;
+      }
+      const me = myInfo();
+      const tc =
+        typeof activeQueueTimeControl !== "undefined" && Number(activeQueueTimeControl) > 0
+          ? Number(activeQueueTimeControl)
+          : 300;
+      const gameId = "ch-" + Date.now().toString(36) + "-" + Math.random().toString(36).slice(2, 6);
+      const ref = db.ref("games/" + gameId);
+
+      await ref.set({
+        whiteId: me.pid,
+        blackId: null,
+        whiteUid: me.uid,
+        blackUid: null,
+        whiteElo: me.elo,
+        blackElo: 500,
+        whiteName: me.name,
+        blackName: "Очікування...",
+        timeControl: tc,
+        whiteTimeMs: tc * 1000,
+        blackTimeMs: tc * 1000,
+        clockTurn: "w",
+        clockStartedAt: Date.now(),
+        pgn: "",
+        status: "waiting",
+        updatedAt: Date.now()
+      });
+
+      const link = location.origin + location.pathname + "?challenge=" + encodeURIComponent(gameId);
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        await navigator.clipboard.writeText(link).catch(() => {});
+      }
+      statusEl.textContent = "Посилання скопійовано! Чекаємо друга...";
+
+      const onJoin = (snap) => {
+        const g = snap.val();
+        if (g && g.status === "active" && g.blackId) {
+          ref.off("value", onJoin);
+          statusEl.textContent = "Друг приєднався!";
+          enterGame(gameId);
+        }
+      };
+      ref.on("value", onJoin);
+    });
+
+    const incomingId = new URLSearchParams(location.search).get("challenge");
+    if (incomingId) {
+      statusEl.textContent = "Підключення до виклику...";
+      const wait = setInterval(async () => {
+        const db = getDb();
+        if (!db) return;
+        clearInterval(wait);
+
+        const me = myInfo();
+        const ref = db.ref("games/" + incomingId);
+        const tx = await ref.transaction((g) => {
+          if (g === null) return g;
+          if (g.status !== "waiting" || g.whiteId === me.pid) return;
+          g.blackId = me.pid;
+          g.blackUid = me.uid;
+          g.blackName = me.name;
+          g.blackElo = me.elo;
+          g.status = "active";
+          g.clockStartedAt = Date.now();
+          g.updatedAt = Date.now();
+          return g;
+        });
+
+        if (tx.committed || (tx.snapshot.val() && tx.snapshot.val().status === "active")) {
+          enterGame(incomingId);
+        } else {
+          statusEl.textContent = "Виклик уже зайнятий або недійсний.";
+        }
+      }, 250);
+    }
+  })();
+</script>
+<script>
+  (function () {
+    if (window.__sfLeaderboardReady) return;
+    window.__sfLeaderboardReady = true;
+
+    const card = document.createElement("div");
+    card.id = "sfLeaderboardCard";
+    card.style.cssText =
+      "width:min(92vw,512px);margin:10px auto;padding:10px;border-radius:8px;" +
+      "background:#121b2b;border:1px solid #2b3a55;color:#eef1f5;" +
+      "display:flex;flex-direction:column;gap:8px;font-size:13px;";
+    card.innerHTML =
+      '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">' +
+        '<strong style="color:#8cc865;">Топ-10 гравців (Elo)</strong>' +
+        '<button id="sfRefreshLeaderboard" type="button" style="padding:4px 9px;border-radius:6px;' +
+        'background:#1e293b;color:#eef1f5;border:1px solid #334155;cursor:pointer;font-size:12px;">Оновити</button>' +
+      "</div>" +
+      '<div id="sfLeaderboardRows" style="display:flex;flex-direction:column;gap:4px;"></div>';
+
+    const target = document.getElementById("profileView") || document.body;
+    target.appendChild(card);
+
+    const rowsEl = document.getElementById("sfLeaderboardRows");
+    const reloadBtn = document.getElementById("sfRefreshLeaderboard");
+    let loadedAt = 0;
+
+    async function loadLeaderboard(force) {
+      if (!force && Date.now() - loadedAt < 15000 && rowsEl.children.length > 0) return;
+      if (typeof firebase === "undefined" || !firebase.apps.length) return;
+      rowsEl.innerHTML = '<div style="color:#94a3b8;font-size:12px;">Завантаження...</div>';
+
+      try {
+        const snap = await firebase
+          .database()
+          .ref("users")
+          .orderByChild("elo")
+          .limitToLast(10)
+          .once("value");
+        const val = snap.val() || {};
+        const sorted = Object.values(val)
+          .filter((u) => u && Number.isFinite(Number(u.elo)))
+          .sort((a, b) => Number(b.elo) - Number(a.elo));
+
+        rowsEl.innerHTML = "";
+        loadedAt = Date.now();
+        if (!sorted.length) {
+          rowsEl.innerHTML = '<div style="color:#94a3b8;font-size:12px;">Поки немає гравців у рейтингу.</div>';
+          return;
+        }
+
+        sorted.forEach((u, idx) => {
+          const name = String(u.displayName || "Гравець");
+          const row = document.createElement("a");
+          row.href = "?player=" + encodeURIComponent(name);
+          row.target = "_blank";
+          row.rel = "noopener";
+          row.style.cssText =
+            "display:flex;align-items:center;gap:8px;padding:6px 8px;border-radius:6px;" +
+            "background:#0d1420;border:1px solid #2b3a55;color:#eef1f5;text-decoration:none;font-size:12px;";
+          row.innerHTML =
+            '<span style="width:20px;font-weight:800;color:#94a3b8;">#' + (idx + 1) + "</span>" +
+            '<span style="font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;"></span>' +
+            '<span style="margin-left:auto;color:#8cc865;font-weight:800;">' + Number(u.elo) + " Elo</span>";
+          row.querySelectorAll("span")[1].textContent = name;
+          rowsEl.appendChild(row);
+        });
+      } catch (_) {
+        rowsEl.innerHTML = '<div style="color:#f87171;font-size:12px;">Не вдалося завантажити рейтинг.</div>';
+      }
+    }
+
+    reloadBtn.addEventListener("click", () => loadLeaderboard(true));
+    const profileTab = document.getElementById("profileTab");
+    if (profileTab) profileTab.addEventListener("click", () => loadLeaderboard(false));
+  })();
+</script>
+<script>
+  (function () {
+    if (window.__sfGameOverCardReady) return;
+    window.__sfGameOverCardReady = true;
+
+    const REASONS = {
+      checkmate: "Мат",
+      timeout: "Час вичерпано",
+      resignation: "Здача",
+      agreement: "Згода на нічию",
+      stalemate: "Пат",
+      draw: "Нічия"
+    };
+
+    const card = document.createElement("div");
+    card.id = "sfGameOverCard";
+    card.style.cssText =
+      "display:none;width:min(92vw,512px);margin:8px auto;padding:12px;border-radius:10px;" +
+      "background:#121b2b;border:2px solid #739552;color:#eef1f5;" +
+      "flex-direction:column;gap:8px;font-size:13px;";
+    card.innerHTML =
+      '<div id="sfGoTitle" style="font-size:16px;font-weight:800;"></div>' +
+      '<div id="sfGoMeta" style="font-size:12px;color:#cbd5e1;"></div>' +
+      '<div style="display:flex;gap:8px;flex-wrap:wrap;">' +
+        '<button id="sfGoAnalyzeBtn" type="button" style="padding:6px 10px;border-radius:6px;' +
+        'background:#2f6f4e;color:#eef1f5;border:none;cursor:pointer;font-weight:700;font-size:12px;">Розібрати партію</button>' +
+        '<button id="sfGoCopyPgnBtn" type="button" style="padding:6px 10px;border-radius:6px;' +
+        'background:#1e293b;color:#eef1f5;border:1px solid #334155;cursor:pointer;font-size:12px;">Копіювати PGN</button>' +
+        '<button id="sfGoCloseBtn" type="button" style="margin-left:auto;padding:6px 9px;border-radius:6px;' +
+        'background:transparent;color:#94a3b8;border:1px solid #2b3a55;cursor:pointer;font-size:12px;">Сховати</button>' +
+      "</div>";
+
+    const boardEl = document.getElementById("board");
+    if (boardEl && boardEl.parentElement) {
+      boardEl.insertAdjacentElement("afterend", card);
+    } else {
+      document.body.appendChild(card);
+    }
+
+    const titleEl = document.getElementById("sfGoTitle");
+    const metaEl = document.getElementById("sfGoMeta");
+    const analyzeBtn = document.getElementById("sfGoAnalyzeBtn");
+    const copyBtn = document.getElementById("sfGoCopyPgnBtn");
+    const closeBtn = document.getElementById("sfGoCloseBtn");
+
+    let dismissedSig = "";
+    let lastShownSig = "";
+    let currentPgn = "";
+
+    closeBtn.addEventListener("click", () => {
+      dismissedSig = lastShownSig;
+      card.style.display = "none";
+    });
+
+    copyBtn.addEventListener("click", async () => {
+      if (!currentPgn) return;
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        await navigator.clipboard.writeText(currentPgn).catch(() => {});
+      }
+      copyBtn.textContent = "Скопійовано!";
+      setTimeout(() => {
+        copyBtn.textContent = "Копіювати PGN";
+      }, 1500);
+    });
+
+    analyzeBtn.addEventListener("click", () => {
+      const pgnBox = document.getElementById("pgnInput");
+      if (pgnBox && currentPgn) pgnBox.value = currentPgn;
+      const analysisTab = document.getElementById("analysisTab");
+      if (analysisTab) analysisTab.click();
+      const runBtn = Array.from(document.querySelectorAll("button")).find((b) =>
+        b.textContent.trim().includes("Проаналізувати PGN")
+      );
+      if (runBtn) runBtn.click();
+      card.style.display = "none";
+    });
+
+    function renderSummary() {
+      const lg = typeof liveGameData !== "undefined" ? liveGameData : null;
+      if (!lg || lg.status !== "finished") {
+        card.style.display = "none";
+        return;
+      }
+      const res = String(lg.result || "1/2-1/2").trim();
+      const sig = res + "|" + (lg.reason || "") + "|" + (lg.updatedAt || "");
+      if (sig === dismissedSig) return;
+      lastShownSig = sig;
+      currentPgn = String(lg.pgn || "");
+
+      const myId = typeof queuePlayerId !== "undefined" ? queuePlayerId : null;
+      const myColor = myId && lg.blackId === myId ? "b" : "w";
+      const isDraw = res === "1/2-1/2";
+      const isWin = !isDraw && res === (myColor === "w" ? "1-0" : "0-1");
+      const delta = isDraw ? "0 Elo" : isWin ? "+8 Elo" : "-8 Elo";
+      const reasonText = REASONS[lg.reason] || "Партію завершено";
+
+      titleEl.textContent = isDraw ? "Нічия (1/2-1/2)" : isWin ? "Перемога! (" + res + ")" : "Поразка (" + res + ")";
+      titleEl.style.color = isDraw ? "#cbd5e1" : isWin ? "#8cc865" : "#f87171";
+      metaEl.textContent =
+        reasonText + " · " + delta + " · " + (lg.whiteName || "Білі") + " vs " + (lg.blackName || "Чорні");
+      card.style.display = "flex";
+    }
+
+    if (typeof firebase !== "undefined" && firebase.database) {
+      const origOn = firebase.database.Reference.prototype.on;
+      firebase.database.Reference.prototype.on = function (evt, cb) {
+        if (evt === "value" && typeof cb === "function") {
+          const wrapped = function () {
+            const out = cb.apply(this, arguments);
+            setTimeout(renderSummary, 35);
+            return out;
+          };
+          return origOn.call(this, evt, wrapped);
+        }
+        return origOn.apply(this, arguments);
+      };
+    }
+    setTimeout(renderSummary, 350);
+  })();
+</script>
+<script>
+  (function () {
+    if (window.__sfHighlightRollReady) return;
+    window.__sfHighlightRollReady = true;
+
+    const BEST_BADGES = new Set(["!+", ":!:", "∆"]);
+    const SAC_BADGES = new Set(["√"]);
+    const COUNTER_BADGES = new Set(["≠", "+"]);
+
+    const style = document.createElement("style");
+    style.textContent =
+      "@keyframes sfPopIn {" +
+        "0% { opacity: 0; transform: translateY(10px) scale(0.92); }" +
+        "100% { opacity: 1; transform: translateY(0) scale(1); }" +
+      "}" +
+      "#sfRollCard { animation: sfPopIn 240ms ease-out; }" +
+      ".sf-roll-num { font-variant-numeric: tabular-nums; }";
+    document.head.appendChild(style);
+
+    const launchBtn = document.createElement("button");
+    launchBtn.id = "sfRollLaunchBtn";
+    launchBtn.type = "button";
+    launchBtn.textContent = "Кіно-огляд";
+    launchBtn.style.cssText =
+      "padding:6px 10px;border-radius:8px;background:#2f6f4e;color:#eef1f5;" +
+      "border:1px solid #739552;cursor:pointer;font-size:12px;font-weight:800;margin:4px;";
+
+    const goAnalyze = document.getElementById("sfGoAnalyzeBtn");
+    const boardEl = document.getElementById("board");
+    if (goAnalyze && goAnalyze.parentElement) {
+      goAnalyze.insertAdjacentElement("afterend", launchBtn);
+    } else if (boardEl && boardEl.parentElement) {
+      boardEl.parentElement.insertBefore(launchBtn, boardEl);
+    } else {
+      document.body.appendChild(launchBtn);
+    }
+
+    const overlay = document.createElement("div");
+    overlay.id = "sfRollOverlay";
+    overlay.style.cssText =
+      "display:none;position:fixed;inset:0;z-index:90;background:rgba(7,11,18,0.72);" +
+      "align-items:flex-end;justify-content:center;padding:18px;box-sizing:border-box;";
+    overlay.innerHTML =
+      '<div id="sfRollCard" style="width:min(94vw,440px);background:#121b2b;border:2px solid #739552;' +
+      'border-radius:14px;padding:14px;color:#eef1f5;display:flex;flex-direction:column;gap:10px;' +
+      'box-shadow:0 16px 40px rgba(0,0,0,0.5);">' +
+        '<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">' +
+          '<strong style="color:#8cc865;font-size:15px;">Огляд ключових ходів</strong>' +
+          '<span id="sfRollBadgePill" style="padding:3px 9px;border-radius:999px;background:#1e293b;' +
+          'border:1px solid #334155;font-size:12px;font-weight:800;color:#eef1f5;">Готово</span>' +
+        "</div>" +
+        '<div style="height:5px;border-radius:999px;background:#0d1420;overflow:hidden;">' +
+          '<div id="sfRollProgress" style="height:100%;width:0%;background:#739552;"></div>' +
+        "</div>" +
+        '<div style="display:grid;grid-template-columns:1.3fr 1fr 1fr;gap:6px;font-size:12px;text-align:center;">' +
+          '<div style="color:#94a3b8;text-align:left;font-weight:700;">Категорія</div>' +
+          '<div style="color:#ebecd0;font-weight:800;">Білі</div>' +
+          '<div style="color:#8cc865;font-weight:800;">Чорні</div>' +
+          '<div style="text-align:left;">Найкращі (!+ / :!: / ∆)</div>' +
+          '<div id="sfRollWBest" class="sf-roll-num" style="font-size:18px;font-weight:900;">0</div>' +
+          '<div id="sfRollBBest" class="sf-roll-num" style="font-size:18px;font-weight:900;">0</div>' +
+          '<div style="text-align:left;">Жертви (√)</div>' +
+          '<div id="sfRollWSac" class="sf-roll-num" style="font-size:18px;font-weight:900;">0</div>' +
+          '<div id="sfRollBSac" class="sf-roll-num" style="font-size:18px;font-weight:900;">0</div>' +
+          '<div style="text-align:left;">Контрудари (≠ / +)</div>' +
+          '<div id="sfRollWCounter" class="sf-roll-num" style="font-size:18px;font-weight:900;">0</div>' +
+          '<div id="sfRollBCounter" class="sf-roll-num" style="font-size:18px;font-weight:900;">0</div>' +
+        "</div>" +
+        '<div id="sfRollMoveText" style="font-size:12px;color:#cbd5e1;min-height:18px;"></div>' +
+        '<div style="display:flex;gap:8px;justify-content:flex-end;">' +
+          '<button id="sfRollReplayBtn" type="button" style="padding:6px 10px;border-radius:7px;' +
+          'background:#2f6f4e;color:#eef1f5;border:none;cursor:pointer;font-size:12px;font-weight:700;">Ще раз</button>' +
+          '<button id="sfRollCloseBtn" type="button" style="padding:6px 10px;border-radius:7px;' +
+          'background:#1e293b;color:#eef1f5;border:1px solid #334155;cursor:pointer;font-size:12px;">Закрити</button>' +
+        "</div>" +
+      "</div>";
+    document.body.appendChild(overlay);
+
+    const progressEl = document.getElementById("sfRollProgress");
+    const pillEl = document.getElementById("sfRollBadgePill");
+    const moveTextEl = document.getElementById("sfRollMoveText");
+    const numEls = {
+      wBest: document.getElementById("sfRollWBest"),
+      bBest: document.getElementById("sfRollBBest"),
+      wSac: document.getElementById("sfRollWSac"),
+      bSac: document.getElementById("sfRollBSac"),
+      wCounter: document.getElementById("sfRollWCounter"),
+      bCounter: document.getElementById("sfRollBCounter")
+    };
+
+    let rafId = 0;
+
+    function collectStats() {
+      const totals = { wBest: 0, bBest: 0, wSac: 0, bSac: 0, wCounter: 0, bCounter: 0 };
+      const moments = [];
+      if (typeof states === "undefined" || !Array.isArray(states)) {
+        return { totals, moments };
+      }
+      for (let i = 1; i < states.length; i++) {
+        const st = states[i];
+        const b = st && st.badge ? String(st.badge).trim() : "";
+        if (!b) continue;
+        const isWhite = i % 2 === 1;
+        let kind = "";
+        if (BEST_BADGES.has(b)) {
+          totals[isWhite ? "wBest" : "bBest"]++;
+          kind = "Найкращий хід";
+        } else if (SAC_BADGES.has(b)) {
+          totals[isWhite ? "wSac" : "bSac"]++;
+          kind = "Жертва";
+        } else if (COUNTER_BADGES.has(b)) {
+          totals[isWhite ? "wCounter" : "bCounter"]++;
+          kind = "Контрудар";
+        }
+        if (kind) {
+          const moveNo = Math.ceil(i / 2) + (isWhite ? ". " : "... ");
+          moments.push({ idx: i, badge: b, kind, label: moveNo + (st.san || "") });
+        }
+      }
+      return { totals, moments };
+    }
+
+    function startRoll() {
+      cancelAnimationFrame(rafId);
+      overlay.style.display = "flex";
+      const { totals, moments } = collectStats();
+      const durationMs = 2800;
+      const startedAt = performance.now();
+      let lastMomentIdx = -1;
+
+      function frame(now) {
+        const rawT = Math.min(1, (now - startedAt) / durationMs);
+        const eased = 1 - Math.pow(1 - rawT, 3);
+
+        progressEl.style.width = (rawT * 100).toFixed(1) + "%";
+        Object.keys(totals).forEach((k) => {
+          numEls[k].textContent = String(Math.round(totals[k] * eased));
+        });
+
+        if (moments.length > 0) {
+          const slot = Math.min(moments.length - 1, Math.floor(rawT * moments.length));
+          const m = moments[slot];
+          if (m.idx !== lastMomentIdx) {
+            lastMomentIdx = m.idx;
+            pillEl.textContent = m.kind + " " + m.badge;
+            moveTextEl.textContent = "Хід: " + m.label;
+            if (typeof current !== "undefined") {
+              current = m.idx;
+              if (typeof renderBoard === "function") renderBoard();
+            }
+          }
+        } else {
+          pillEl.textContent = "Аналіз";
+          moveTextEl.textContent = "Спочатку відкрий розібрану партію в Аналізаторі.";
+        }
+
+        if (rawT < 1) {
+          rafId = requestAnimationFrame(frame);
+        }
+      }
+
+      rafId = requestAnimationFrame(frame);
+    }
+
+    launchBtn.addEventListener("click", startRoll);
+    document.getElementById("sfRollReplayBtn").addEventListener("click", startRoll);
+    document.getElementById("sfRollCloseBtn").addEventListener("click", () => {
+      cancelAnimationFrame(rafId);
+      overlay.style.display = "none";
+    });
+    overlay.addEventListener("click", (e) => {
+      if (e.target === overlay) {
+        cancelAnimationFrame(rafId);
+        overlay.style.display = "none";
+      }
+    });
+  })();
+</script>
 </body>
 </html>
