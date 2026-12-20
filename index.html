@@ -2506,14 +2506,15 @@ await database.ref("games/" + gameId).set({
       writeStorage(HISTORY_KEY, entries.slice(0, 50));
     }
 
-    function updateRating(result) {
-      const data = getRatings();
-      if (data.appliedGameIds.includes(game.id)) return;
-      const category = game.mode === "bot" ? "bots" : "friends";
-      const entry = data[category];
-      const isDraw = result === "1/2-1/2";
-      const isWin = result === (game.playerColor === "w" ? "1-0" : "0-1");
-      const eloChange = isDraw ? 0 : (isWin ? 8 : -8);
+   const r = String(result || (typeof liveGameData !== "undefined" && liveGameData && liveGameData.result) || "").trim();
+if (r !== "1-0" && r !== "0-1" && r !== "1/2-1/2") return;
+const myColor =
+  (typeof liveGameData !== "undefined" && liveGameData && typeof queuePlayerId !== "undefined")
+    ? (liveGameData.blackId === queuePlayerId ? "b" : "w")
+    : game.playerColor;
+const isDraw = r === "1/2-1/2";
+const isWin = !isDraw && r === (myColor === "w" ? "1-0" : "0-1");
+const eloChange = isDraw ? 0 : (isWin ? 8 : -8);
 
       entry.rating = Math.max(100, entry.rating + eloChange);
       if (!data.profile) data.profile = { rating: 500, wins: 0, draws: 0, losses: 0 };
