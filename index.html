@@ -252,6 +252,24 @@
           <input id="friendElo" type="number" min="100" max="3000" value="500">
         </label>
       </div>
+      <div class="settings" id="accountForm">
+        <label id="accountUsernameField">Ім'я гравця
+          <input id="accountUsername" type="text" maxlength="32" autocomplete="nickname" placeholder="Ваше ім'я">
+        </label>
+        <label>Email
+          <input id="accountEmail" type="email" autocomplete="email" placeholder="name@example.com">
+        </label>
+        <label>Пароль
+          <input id="accountPassword" type="password" minlength="6" autocomplete="current-password">
+        </label>
+      </div>
+      <div class="row-actions">
+        <button id="createAccountBtn">Створити акаунт</button>
+        <button id="signInBtn">Увійти</button>
+        <button id="resetPasswordBtn">Скинути пароль</button>
+        <button id="signOutBtn" hidden>Вийти</button>
+      </div>
+      <div id="accountStatus" class="muted" role="status"></div>
       <div class="row-actions">
         <button id="newGameBtn" class="primary">Нова партія</button>
         <button id="queueBtn">Знайти суперника</button>
@@ -276,6 +294,7 @@
     </section>
   </div>
   <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-database-compat.js"></script>
   <script>
    const FIREBASE_CONFIG = {
@@ -353,32 +372,64 @@
     }
     let database = null;
     let queueRef = null;
+    let firebaseAuth = null;
+    let authUser = null;
     let queueListener = null;
     let queueTimer = null;
     let queueStartedAt = 0;
     let queueCreatedAt = 0;
     let queueLastRefreshAt = 0;
     let searching = false;
+    let claimingMatch = false;
     let liveGameRef = null;
     let liveGameData = null;
     let livePositionKey = null;
     let movePending = false;
     const hasDatabaseUrl = Boolean(FIREBASE_CONFIG.databaseURL) &&
       FIREBASE_CONFIG.databaseURL !== "PASTE_YOUR_RTDB_URL_HERE";
-    if (!hasDatabaseUrl) {
-      queueNotice.textContent = "Встав databaseURL для онлайн-черги";
-      queueButton.disabled = true;
-    } else if (window.firebase && firebase.database) {
+    if (window.firebase) {
       try {
-        firebase.initializeApp(FIREBASE_CONFIG);
-        database = firebase.database();
-        queueRef = database.ref("queue");
+        if (!firebase.apps.length) firebase.initializeApp(FIREBASE_CONFIG);
       } catch (error) {
-        queueNotice.textContent = "Не вдалося підключити онлайн-чергу: " + error.message;
+        document.getElementById("accountStatus").textContent =
+          "Не вдалося ініціалізувати Firebase: " + error.message;
+      }
+      if (firebase.auth) {
+        try {
+          firebaseAuth = firebase.auth();
+          firebaseAuth.onAuthStateChanged((user) => {
+            authUser = user;
+            renderAccount();
+            if (game) updateGameInfo();
+          }, (error) => {
+            document.getElementById("accountStatus").textContent =
+              "Помилка стану акаунта: " + error.message;
+          });
+        } catch (error) {
+          document.getElementById("accountStatus").textContent =
+            "Не вдалося підключити акаунти: " + error.message;
+        }
+      } else {
+        document.getElementById("accountStatus").textContent =
+          "Не вдалося завантажити Firebase Authentication";
+      }
+      if (hasDatabaseUrl && firebase.database) {
+        try {
+          database = firebase.database();
+          queueRef = database.ref("queue");
+        } catch (error) {
+          queueNotice.textContent = "Не вдалося підключити онлайн-чергу: " + error.message;
+          queueButton.disabled = true;
+        }
+      } else {
+        queueNotice.textContent = "Встав databaseURL для онлайн-черги";
         queueButton.disabled = true;
       }
     } else {
-      queueNotice.textContent = "Не вдалося завантажити Firebase для онлайн-черги";
+      document.getElementById("accountStatus").textContent = "Не вдалося завантажити Firebase";
+      queueNotice.textContent = hasDatabaseUrl
+        ? "Не вдалося завантажити Firebase для онлайн-черги"
+        : "Встав databaseURL для онлайн-черги";
       queueButton.disabled = true;
     }
 
@@ -1000,7 +1051,7 @@
         });
       }
       queueButton.textContent = "Знайти суперника";
-      queueButton.disabled = Boolean(game && game.mode === "online" && !game.finished);
+      queueButton.disabled = claimingMatch || Boolean(game && game.mode === "online" && !game.finished);
       document.getElementById("newGameBtn").disabled = searching ||
         Boolean(game && game.mode === "online" && !game.finished);
     }
@@ -1059,8 +1110,8 @@
             friendElo: Number(localWhite ? data.blackElo : data.whiteElo),
             whiteElo: Number(data.whiteElo),
             blackElo: Number(data.blackElo),
-            whiteName: localWhite ? "Ви" : "Суперник",
-            blackName: localWhite ? "Суперник" : "Ви",
+            whiteName: String(data.whiteName || (localWhite ? currentPlayerName() : "Суперник")),
+            blackName: String(data.blackName || (localWhite ? "Суперник" : currentPlayerName())),
             finished: false
           };
           setActiveView("game");
@@ -1099,6 +1150,7 @@
       const nextPos = makeMove(states[current].pos, move);
       const newPgn = expectedPgn ? expectedPgn + " " + san : san;
       const result = gameResultAfterMove(nextPos, analyzePGN(expectedPgn));
+      let moveError = null;
       try {
         const transaction = await liveGameRef.transaction((data) => {
           if (!data || data.status !== "active" || (data.pgn || "") !== expectedPgn) return;
@@ -1113,11 +1165,13 @@
           }
           return data;
         });
-        if (!transaction.committed) showStatus("Хід не збережено: позиція вже оновилася");
+        if (!transaction.committed) moveError = "Хід не збережено: позиція вже оновилася";
       } catch (error) {
-        showStatus("Помилка надсилання ходу: " + error.message);
+        moveError = "Помилка надсилання ходу: " + error.message;
       } finally {
         movePending = false;
+        renderBoard();
+        if (moveError) showStatus(moveError);
       }
     }
 
@@ -1140,6 +1194,10 @@
     async function attemptMatch() {
       if (!searching || !queueRef || attemptMatch.running) return;
       attemptMatch.running = true;
+      let reservedGameId = null;
+      let reservedOwnRef = null;
+      let reservedOpponentRef = null;
+      let gameCreated = false;
       try {
         const snapshot = await queueRef.once("value");
         const now = Date.now();
@@ -1148,7 +1206,8 @@
         const candidates = [];
         snapshot.forEach((child) => {
           const entry = child.val();
-          if (!entry || child.key === playerId || entry.matchedGameId || entry.claimedBy) return;
+          if (!entry || child.key === playerId || entry.matchedGameId ||
+              entry.claimedBy || entry.claimingMatchGameId) return;
           if (!Number.isFinite(entry.createdAt) || isStaleQueueEntry(entry, now)) return;
           if (!Number.isFinite(Number(entry.elo))) return;
           const older = entry.createdAt < queueCreatedAt ||
@@ -1164,9 +1223,26 @@
 
         const opponent = candidates[0];
         const gameId = "g-" + Date.now().toString(36) + "-" + Math.random().toString(36).slice(2);
+        const ownRef = queueRef.child(playerId);
         const opponentRef = queueRef.child(opponent.id);
+        reservedGameId = gameId;
+        reservedOwnRef = ownRef;
+        reservedOpponentRef = opponentRef;
+        claimingMatch = true;
+        queueButton.disabled = true;
+        const ownClaim = await ownRef.transaction((entry) => {
+          if (!searching || !entry || entry.matchedGameId || entry.claimedBy ||
+              entry.claimingMatchGameId || entry.createdAt !== queueCreatedAt) return;
+          entry.claimingMatchGameId = gameId;
+          return entry;
+        });
+        if (!ownClaim.committed) {
+          claimingMatch = false;
+          queueButton.disabled = !searching;
+          return;
+        }
         const claim = await opponentRef.transaction((entry) => {
-          if (!entry || entry.matchedGameId || entry.claimedBy ||
+          if (!searching || !entry || entry.matchedGameId || entry.claimedBy || entry.claimingMatchGameId ||
               !Number.isFinite(entry.createdAt) || !Number.isFinite(Number(entry.elo)) ||
               isStaleQueueEntry(entry, Date.now())) return;
           const older = entry.createdAt < queueCreatedAt ||
@@ -1177,30 +1253,60 @@
           entry.matchedGameId = gameId;
           return entry;
         });
-        if (!claim.committed) return;
-        try {
-          await database.ref("games/" + gameId).set({
-            whiteId: playerId,
-            blackId: opponent.id,
-            whiteElo: elo,
-            blackElo: Number(opponent.entry.elo),
-            pgn: "",
-            status: "active",
-            updatedAt: Date.now()
-          });
-          stopSearching();
-          setLiveGame(gameId);
-        } catch (error) {
-          await opponentRef.transaction((entry) => {
-            if (entry && entry.matchedGameId === gameId) {
-              entry.matchedGameId = null;
+        if (!claim.committed) {
+          await ownRef.transaction((entry) => {
+            if (entry && entry.claimingMatchGameId === gameId) {
+              delete entry.claimingMatchGameId;
               return entry;
             }
           });
-          throw error;
+          claimingMatch = false;
+          queueButton.disabled = !searching;
+          return;
         }
+        await database.ref("games/" + gameId).set({
+          whiteId: playerId,
+          blackId: opponent.id,
+          whiteUid: authUser ? authUser.uid : null,
+          blackUid: opponent.entry.uid || null,
+          whiteElo: elo,
+          blackElo: Number(opponent.entry.elo),
+          whiteName: currentPlayerName(),
+          blackName: String(opponent.entry.displayName || "Суперник"),
+          pgn: "",
+          status: "active",
+          updatedAt: Date.now()
+        });
+        gameCreated = true;
+        claimingMatch = false;
+        stopSearching();
+        setLiveGame(gameId);
       } catch (error) {
-        queueNotice.textContent = "Помилка пошуку суперника: " + error.message;
+        if (!gameCreated && reservedOpponentRef && reservedGameId) {
+          await reservedOpponentRef.transaction((entry) => {
+            if (entry && entry.matchedGameId === reservedGameId) {
+              entry.matchedGameId = null;
+              return entry;
+            }
+          }).catch((cleanupError) => {
+            queueNotice.textContent = "Помилка звільнення суперника: " + cleanupError.message;
+          });
+        }
+        if (!gameCreated && reservedOwnRef && reservedGameId) {
+          await reservedOwnRef.transaction((entry) => {
+            if (entry && entry.claimingMatchGameId === reservedGameId) {
+              delete entry.claimingMatchGameId;
+              return entry;
+            }
+          }).catch((cleanupError) => {
+            queueNotice.textContent = "Помилка звільнення власного пошуку: " + cleanupError.message;
+          });
+        }
+        claimingMatch = false;
+        queueButton.disabled = !searching;
+        if (!queueNotice.textContent.startsWith("Помилка звільнення")) {
+          queueNotice.textContent = "Помилка пошуку суперника: " + error.message;
+        }
       } finally {
         attemptMatch.running = false;
       }
@@ -1222,14 +1328,27 @@
       queueNotice.textContent = "Шукаємо суперника...";
       const ownRef = queueRef.child(playerId);
       try {
-        await ownRef.onDisconnect().remove();
-        await ownRef.set({
-          playerId,
-          elo,
-          createdAt: queueCreatedAt,
-          lastSeenAt: queueCreatedAt,
-          matchedGameId: null
+        const registered = await ownRef.transaction((entry) => {
+          if (entry && !isStaleQueueEntry(entry, Date.now())) return;
+          return {
+            playerId,
+            uid: authUser ? authUser.uid : null,
+            displayName: currentPlayerName(),
+            elo,
+            createdAt: queueCreatedAt,
+            lastSeenAt: queueCreatedAt,
+            matchedGameId: null
+          };
         });
+        if (!registered.committed) {
+          searching = false;
+          queueButton.textContent = "Знайти суперника";
+          queueButton.disabled = false;
+          document.getElementById("newGameBtn").disabled = false;
+          queueNotice.textContent = "Цей профіль уже шукає суперника в іншій вкладці.";
+          return;
+        }
+        await ownRef.onDisconnect().remove();
         queueListener = ownRef.on("value", (snapshot) => {
           const entry = snapshot.val();
           if (entry && entry.matchedGameId && searching) {
@@ -1244,7 +1363,12 @@
         queueTimer = window.setInterval(() => {
           if (Date.now() - queueLastRefreshAt > 30000) {
             queueLastRefreshAt = Date.now();
-            ownRef.update({ lastSeenAt: queueLastRefreshAt, elo: currentFriendsElo() }).catch((error) => {
+            ownRef.update({
+              uid: authUser ? authUser.uid : null,
+              displayName: currentPlayerName(),
+              lastSeenAt: queueLastRefreshAt,
+              elo: currentFriendsElo()
+            }).catch((error) => {
               stopSearching();
               queueNotice.textContent = "Помилка оновлення черги: " + error.message;
             });
@@ -1556,6 +1680,127 @@
       }
     }
 
+    function currentPlayerName() {
+      return authUser && authUser.displayName
+        ? authUser.displayName
+        : "Гравець " + playerId.slice(0, 6);
+    }
+
+    function renderAccount(preserveNotice = false) {
+      const signedIn = Boolean(authUser);
+      const available = Boolean(firebaseAuth);
+      document.getElementById("accountUsernameField").hidden = signedIn;
+      document.getElementById("createAccountBtn").hidden = signedIn;
+      document.getElementById("signInBtn").hidden = signedIn;
+      document.getElementById("resetPasswordBtn").hidden = signedIn;
+      document.getElementById("signOutBtn").hidden = !signedIn;
+      ["accountUsername", "accountEmail", "accountPassword"].forEach((id) => {
+        document.getElementById(id).disabled = signedIn || !available;
+      });
+      ["createAccountBtn", "signInBtn", "resetPasswordBtn", "signOutBtn"].forEach((id) => {
+        document.getElementById(id).disabled = !available;
+      });
+      document.getElementById("accountPassword").autocomplete = signedIn ? "off" : "current-password";
+      if (signedIn) {
+        document.getElementById("accountStatus").textContent =
+          "Ви увійшли як " + currentPlayerName() + " (" + authUser.email + ").";
+      } else if (firebaseAuth && !preserveNotice) {
+        document.getElementById("accountStatus").textContent =
+          "Увійдіть або створіть акаунт: email, пароль та ім'я гравця.";
+      }
+    }
+
+    async function createAccount() {
+      if (!firebaseAuth) return;
+      const username = document.getElementById("accountUsername").value.trim();
+      const email = document.getElementById("accountEmail").value.trim();
+      const password = document.getElementById("accountPassword").value;
+      if (username.length < 2) {
+        document.getElementById("accountStatus").textContent = "Ім'я гравця має містити щонайменше 2 символи.";
+        return;
+      }
+      if (!email || password.length < 6) {
+        document.getElementById("accountStatus").textContent = "Вкажіть email і пароль щонайменше з 6 символів.";
+        return;
+      }
+      const buttons = ["createAccountBtn", "signInBtn", "resetPasswordBtn", "signOutBtn"];
+      buttons.forEach((id) => { document.getElementById(id).disabled = true; });
+      try {
+        const credential = await firebaseAuth.createUserWithEmailAndPassword(email, password);
+        try {
+          await credential.user.updateProfile({ displayName: username });
+          authUser = credential.user;
+          document.getElementById("accountPassword").value = "";
+          renderAccount();
+          document.getElementById("accountStatus").textContent = "Акаунт створено.";
+        } catch (error) {
+          authUser = credential.user;
+          document.getElementById("accountPassword").value = "";
+          renderAccount();
+          document.getElementById("accountStatus").textContent =
+            "Акаунт створено, але ім'я гравця не збережено: " + error.message;
+        }
+      } catch (error) {
+        document.getElementById("accountStatus").textContent = "Не вдалося створити акаунт: " + error.message;
+      } finally {
+        buttons.forEach((id) => { document.getElementById(id).disabled = false; });
+        renderAccount(true);
+      }
+    }
+
+    async function signIn() {
+      if (!firebaseAuth) return;
+      const email = document.getElementById("accountEmail").value.trim();
+      const password = document.getElementById("accountPassword").value;
+      if (!email || !password) {
+        document.getElementById("accountStatus").textContent = "Вкажіть email і пароль.";
+        return;
+      }
+      ["createAccountBtn", "signInBtn", "resetPasswordBtn"].forEach((id) => {
+        document.getElementById(id).disabled = true;
+      });
+      try {
+        const credential = await firebaseAuth.signInWithEmailAndPassword(email, password);
+        authUser = credential.user;
+        document.getElementById("accountPassword").value = "";
+        renderAccount();
+      } catch (error) {
+        document.getElementById("accountStatus").textContent = "Не вдалося увійти: " + error.message;
+      } finally {
+        ["createAccountBtn", "signInBtn", "resetPasswordBtn"].forEach((id) => {
+          document.getElementById(id).disabled = false;
+        });
+        renderAccount(true);
+      }
+    }
+
+    async function resetAccountPassword() {
+      if (!firebaseAuth) return;
+      const email = document.getElementById("accountEmail").value.trim();
+      if (!email) {
+        document.getElementById("accountStatus").textContent = "Спочатку введіть email.";
+        return;
+      }
+      try {
+        await firebaseAuth.sendPasswordResetEmail(email);
+        document.getElementById("accountStatus").textContent =
+          "Якщо акаунт із цим email існує, надіслано лист для скидання пароля.";
+      } catch (error) {
+        document.getElementById("accountStatus").textContent = "Не вдалося надіслати лист: " + error.message;
+      }
+    }
+
+    async function signOut() {
+      if (!firebaseAuth) return;
+      try {
+        await firebaseAuth.signOut();
+        authUser = null;
+        renderAccount();
+      } catch (error) {
+        document.getElementById("accountStatus").textContent = "Не вдалося вийти: " + error.message;
+      }
+    }
+
     function getRatings() {
       const data = readStorage(RATING_KEY, DEFAULT_RATINGS());
       if (!data || !data.bots || !data.friends || !Array.isArray(data.appliedGameIds)) {
@@ -1668,7 +1913,9 @@
       }
       const side = states[current].pos.turn === "w" ? "білих" : "чорних";
       const opponent = game.mode === "bot" ? "бот " + game.botElo + " Elo" :
-        game.mode === "online" ? "суперника онлайн" : "друг за посиланням";
+        game.mode === "online"
+          ? (game.playerColor === "w" ? game.blackName : game.whiteName)
+          : "друг за посиланням";
       info.textContent = "Гра проти: " + opponent + " · Хід " + side +
         (game.mode !== "bot" ? " · Ваш колір: " + (game.playerColor === "w" ? "білі" : "чорні") : "");
     }
@@ -1830,8 +2077,8 @@
           (mode === "bot" ? botElo : friendElo),
         blackElo: color === "b" ? ratings[mode === "bot" ? "bots" : "friends"].rating :
           (mode === "bot" ? botElo : friendElo),
-        whiteName: color === "w" ? "Ви" : (mode === "bot" ? "StrangeFish " + botElo : "Друг"),
-        blackName: color === "b" ? "Ви" : (mode === "bot" ? "StrangeFish " + botElo : "Друг"),
+        whiteName: color === "w" ? currentPlayerName() : (mode === "bot" ? "StrangeFish " + botElo : "Друг"),
+        blackName: color === "b" ? currentPlayerName() : (mode === "bot" ? "StrangeFish " + botElo : "Друг"),
         finished: false
       };
       const initial = startPos();
@@ -1961,7 +2208,12 @@
     document.getElementById("gameTab").onclick = () => setActiveView("game");
     document.getElementById("analysisTab").onclick = () => setActiveView("analysis");
     document.getElementById("newGameBtn").onclick = startGame;
+    document.getElementById("createAccountBtn").onclick = createAccount;
+    document.getElementById("signInBtn").onclick = signIn;
+    document.getElementById("resetPasswordBtn").onclick = resetAccountPassword;
+    document.getElementById("signOutBtn").onclick = signOut;
     queueButton.onclick = () => {
+      if (searching && claimingMatch) return;
       if (searching) {
         stopSearching();
         queueNotice.textContent = "";
@@ -2010,6 +2262,7 @@
       if (event.key === "ArrowRight") { current = Math.min(states.length - 1, current + 1); selectedSquare = null; renderBoard(); }
     });
 
+    renderAccount();
     renderRatings();
     renderHistory();
     document.getElementById("opponentMode").onchange();
