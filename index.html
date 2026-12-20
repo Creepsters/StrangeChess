@@ -5592,12 +5592,18 @@ const eloChange = isDraw ? 0 : (isWin ? 8 : -8);
       card.style.display = "none";
     });
 
-    function renderSummary() {
+       function renderSummary() {
       const lg = typeof liveGameData !== "undefined" ? liveGameData : null;
-      if (!lg || lg.status !== "finished") {
+      const activeLocal = typeof game !== "undefined" && game && !game.finished;
+      if (!lg || lg.status !== "finished" || activeLocal) {
         card.style.display = "none";
         return;
       }
+      if (typeof game !== "undefined" && game && game.id && lg.id && lg.id !== game.id) {
+        card.style.display = "none";
+        return;
+      }
+
       const res = String(lg.result || "1/2-1/2").trim();
       const sig = res + "|" + (lg.reason || "") + "|" + (lg.updatedAt || "");
       if (sig === dismissedSig) return;
@@ -5605,7 +5611,16 @@ const eloChange = isDraw ? 0 : (isWin ? 8 : -8);
       currentPgn = String(lg.pgn || "");
 
       const myId = typeof queuePlayerId !== "undefined" ? queuePlayerId : null;
-      const myColor = myId && lg.blackId === myId ? "b" : "w";
+           const myColor =
+        myId && lg.blackId === myId
+          ? "b"
+          : myId && lg.whiteId === myId
+            ? "w"
+            : typeof game !== "undefined" && game && game.playerColor
+              ? game.playerColor
+              : typeof flipped !== "undefined" && flipped
+                ? "b"
+                : "w";
       const isDraw = res === "1/2-1/2";
       const isWin = !isDraw && res === (myColor === "w" ? "1-0" : "0-1");
       const delta = isDraw ? "0 Elo" : isWin ? "+8 Elo" : "-8 Elo";
