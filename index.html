@@ -6331,16 +6331,26 @@ const eloChange = isDraw ? 0 : (isWin ? 8 : -8);
       "</div>" +
       '<div style="display:flex;gap:6px;flex-wrap:wrap;">' +
         '<input id="sfTourneyTitle" type="text" maxlength="36" placeholder="Назва турніру..." ' +
-        'style="flex:1;min-width:140px;padding:6px 8px;border-radius:6px;background:#0d1420;' +
+        'style="flex:1;min-width:130px;padding:6px 8px;border-radius:6px;background:#0d1420;' +
         'color:#eef1f5;border:1px solid #2b3a55;font-size:12px;">' +
         '<select id="sfTourneySize" style="padding:6px;border-radius:6px;background:#0d1420;' +
         'color:#eef1f5;border:1px solid #2b3a55;font-size:12px;">' +
-          '<option value="4">4 гравці</option>' +
+          '<option value="2">2 гравці</option>' +
+          '<option value="4" selected>4 гравці</option>' +
           '<option value="8">8 гравців</option>' +
+        "</select>" +
+        '<select id="sfTourneyTc" style="padding:6px;border-radius:6px;background:#0d1420;' +
+        'color:#eef1f5;border:1px solid #2b3a55;font-size:12px;">' +
+          '<option value="60">1 хв (Bullet)</option>' +
+          '<option value="180">3 хв (Blitz)</option>' +
+          '<option value="300" selected>5 хв (Blitz)</option>' +
+          '<option value="600">10 хв (Rapid)</option>' +
+          '<option value="900">15 хв (Rapid)</option>' +
         "</select>" +
         '<button id="sfTourneyCreate" type="button" style="padding:6px 10px;border-radius:6px;' +
         'background:#2f6f4e;color:#eef1f5;border:none;cursor:pointer;font-weight:700;font-size:12px;">Створити</button>' +
       "</div>" +
+      '<div id="sfTourneyStatus" style="font-size:11px;color:#94a3b8;min-height:14px;"></div>' +
       '<div id="sfTourneyList" style="display:flex;flex-direction:column;gap:6px;"></div>';
 
     host.appendChild(btn);
@@ -6350,8 +6360,10 @@ const eloChange = isDraw ? 0 : (isWin ? 8 : -8);
       btn,
       card,
       listEl: document.getElementById("sfTourneyList"),
+      statusEl: document.getElementById("sfTourneyStatus"),
       titleInput: document.getElementById("sfTourneyTitle"),
       sizeSelect: document.getElementById("sfTourneySize"),
+      tcSelect: document.getElementById("sfTourneyTc"),
       refreshBtn: document.getElementById("sfTourneyRefresh"),
       createBtn: document.getElementById("sfTourneyCreate")
     };
@@ -6362,6 +6374,15 @@ const eloChange = isDraw ? 0 : (isWin ? 8 : -8);
     const ui = window.sfTourneyUI;
     if (!ui) return;
 
+    function safeKey(raw) {
+      return String(raw || "p").replace(/[.#$\[\]/\s]+/g, "_").slice(0, 48);
+    }
+
+    function tcLabel(sec) {
+      const n = Number(sec) || 300;
+      return Math.max(1, Math.round(n / 60)) + " хв";
+    }
+
     function getDb() {
       return typeof firebase !== "undefined" && firebase.apps.length ? firebase.database() : null;
     }
@@ -6371,11 +6392,13 @@ const eloChange = isDraw ? 0 : (isWin ? 8 : -8);
         typeof firebase !== "undefined" && firebase.auth && firebase.auth().currentUser
           ? String(firebase.auth().currentUser.uid)
           : null;
-      const pid =
+      const rawPid =
         uid ||
         (typeof queuePlayerId !== "undefined" && queuePlayerId
           ? String(queuePlayerId)
-          : "p-" + Date.now().toString(36));
+          : localStorage.getItem("sf_guest_pid") || "p-" + Date.now().toString(36));
+      if (!uid) localStorage.setItem("sf_guest_pid", rawPid);
+      const key = safeKey(rawPid);
       const name =
         typeof currentPlayerName === "function"
           ? String(currentPlayerName()).trim() || "Гравець"
@@ -6384,7 +6407,7 @@ const eloChange = isDraw ? 0 : (isWin ? 8 : -8);
         typeof currentFriendsElo === "function" && Number.isFinite(Number(currentFriendsElo()))
           ? Number(currentFriendsElo())
           : 500;
-      return { uid, pid, name, elo };
+      return { uid, pid: rawPid, key, name, elo };
     }
 
     async function loadTournaments() {
@@ -6393,12 +6416,13 @@ const eloChange = isDraw ? 0 : (isWin ? 8 : -8);
         ui.listEl.innerHTML = '<div style="color:#94a3b8;font-size:12px;">Firebase ще завантажується...</div>';
         return;
       }
+      ui.statusEl.textContent = "";
       ui.listEl.innerHTML = '<div style="color:#94a3b8;font-size:12px;">Завантаження...</div>';
       try {
-        const snap = await db.ref("tournaments").limitToLast(12).once("value");
+        const snap = await db.ref("tournaments").limitToLast(15).once("value");
         const all = snap.val() || {};
         const entries = Object.entries(all).sort(
-          (a, b) => (b[1].createdAt || 0) - (a[1].createdAt || 0)
+          (a, b) => (Number(b[1].createdAt) || 0) - (Number(a[1].createdAt) || 0)
         );
         ui.listEl.innerHTML = "";
         if (!entries.length) {
@@ -6408,9 +6432,12 @@ const eloChange = isDraw ? 0 : (isWin ? 8 : -8);
 
         const self = me();
         entries.forEach(([tid, t]) => {
-          const players = t.players ? Object.values(t.players) : [];
+          if (!t || typeof t !== "object") return;
+          const playersObj = t.players && typeof t.players === "object" ? t.players : {};
+          const players = Object.values(playersObj);
           const maxP = Number(t.maxPlayers) || 4;
-          const joined = Boolean(t.players && t.players[self.pid]);
+          const tc = Number(t.timeControl) || 300;
+          const joined = Boolean(playersObj[self.key]);
 
           const row = document.createElement("div");
           row.style.cssText =
@@ -6426,6 +6453,8 @@ const eloChange = isDraw ? 0 : (isWin ? 8 : -8);
           metaDiv.textContent =
             (t.status === "started" ? "Триває" : "Набір") +
             " · " +
+            tcLabel(tc) +
+            " · " +
             players.length +
             "/" +
             maxP +
@@ -6438,12 +6467,12 @@ const eloChange = isDraw ? 0 : (isWin ? 8 : -8);
           action.style.cssText =
             "padding:5px 9px;border-radius:6px;border:none;cursor:pointer;font-size:11px;font-weight:700;";
 
-          if (t.status === "started" && t.pairings && t.pairings[self.pid]) {
+          if (t.status === "started" && t.pairings && t.pairings[self.key]) {
             action.textContent = "До партії";
             action.style.background = "#739552";
             action.style.color = "#0f172a";
             action.addEventListener("click", () => {
-              const gid = t.pairings[self.pid];
+              const gid = t.pairings[self.key];
               if (typeof joinOnlineGame === "function") {
                 joinOnlineGame(gid);
               } else {
@@ -6473,8 +6502,10 @@ const eloChange = isDraw ? 0 : (isWin ? 8 : -8);
           row.appendChild(action);
           ui.listEl.appendChild(row);
         });
-      } catch (_) {
-        ui.listEl.innerHTML = '<div style="color:#f87171;font-size:12px;">Не вдалося завантажити турніри.</div>';
+      } catch (err) {
+        ui.statusEl.style.color = "#f87171";
+        ui.statusEl.textContent = "Помилка читання tournaments: " + (err && err.code ? err.code : "перевір правила БД");
+        ui.listEl.innerHTML = "";
       }
     }
 
@@ -6482,71 +6513,87 @@ const eloChange = isDraw ? 0 : (isWin ? 8 : -8);
       const db = getDb();
       if (!db) return;
       const self = me();
-      const tRef = db.ref("tournaments/" + tid);
-      const tx = await tRef.transaction((t) => {
+      try {
+        const tRef = db.ref("tournaments/" + tid);
+        const snap = await tRef.once("value");
+        const t = snap.val();
         if (!t || t.status === "started") return;
-        if (!t.players) t.players = {};
+        const players = t.players && typeof t.players === "object" ? Object.assign({}, t.players) : {};
         const maxP = Number(t.maxPlayers) || 4;
-        if (Object.keys(t.players).length >= maxP || t.players[self.pid]) return;
-        t.players[self.pid] = { pid: self.pid, uid: self.uid, name: self.name, elo: self.elo };
-        if (Object.keys(t.players).length === maxP) {
-          t.status = "started";
-        }
-        return t;
-      });
+        if (players[self.key] || Object.keys(players).length >= maxP) return;
 
-      const updated = tx.snapshot.val();
-      if (tx.committed && updated && updated.status === "started" && !updated.pairings) {
-        const list = Object.values(updated.players || {});
-        const pairings = {};
-        for (let i = 0; i + 1 < list.length; i += 2) {
-          const w = list[i];
-          const b = list[i + 1];
-          const gid = "tr-" + tid.slice(-4) + "-" + i + "-" + Date.now().toString(36);
-          await db.ref("games/" + gid).set({
-            whiteId: w.pid,
-            blackId: b.pid,
-            whiteUid: w.uid || null,
-            blackUid: b.uid || null,
-            whiteName: w.name,
-            blackName: b.name,
-            whiteElo: w.elo || 500,
-            blackElo: b.elo || 500,
-            timeControl: 300,
-            whiteTimeMs: 300000,
-            blackTimeMs: 300000,
-            clockTurn: "w",
-            clockStartedAt: Date.now(),
-            pgn: "",
-            status: "active",
-            updatedAt: Date.now()
-          });
-          pairings[w.pid] = gid;
-          pairings[b.pid] = gid;
+        players[self.key] = { key: self.key, pid: self.pid, uid: self.uid, name: self.name, elo: self.elo };
+        const patch = { players, updatedAt: Date.now() };
+        const entries = Object.values(players);
+        if (entries.length >= maxP) {
+          const tc = Number(t.timeControl) || 300;
+          const pairings = {};
+          for (let i = 0; i + 1 < entries.length; i += 2) {
+            const w = entries[i];
+            const b = entries[i + 1];
+            const gid = "tr-" + tid.slice(-4) + "-" + i + "-" + Date.now().toString(36);
+            await db.ref("games/" + gid).set({
+              whiteId: w.pid,
+              blackId: b.pid,
+              whiteUid: w.uid || null,
+              blackUid: b.uid || null,
+              whiteName: w.name,
+              blackName: b.name,
+              whiteElo: Number(w.elo) || 500,
+              blackElo: Number(b.elo) || 500,
+              timeControl: tc,
+              whiteTimeMs: tc * 1000,
+              blackTimeMs: tc * 1000,
+              clockTurn: "w",
+              clockStartedAt: Date.now(),
+              pgn: "",
+              status: "active",
+              updatedAt: Date.now()
+            });
+            pairings[w.key] = gid;
+            pairings[b.key] = gid;
+          }
+          patch.status = "started";
+          patch.pairings = pairings;
         }
-        await tRef.child("pairings").set(pairings);
+        await tRef.update(patch);
+        loadTournaments();
+      } catch (err) {
+        ui.statusEl.style.color = "#f87171";
+        ui.statusEl.textContent = "Не вдалося приєднатися: " + (err && err.code ? err.code : "помилка запису");
       }
-      loadTournaments();
     }
 
     ui.createBtn.addEventListener("click", async () => {
       const db = getDb();
-      if (!db) return;
+      if (!db) {
+        ui.statusEl.textContent = "Firebase ще не підключений.";
+        return;
+      }
       const self = me();
       const title = ui.titleInput.value.trim() || "Кубок StrangeChess";
       const maxPlayers = Number(ui.sizeSelect.value) || 4;
+      const timeControl = Number(ui.tcSelect.value) || 300;
       const tid = "t-" + Date.now().toString(36) + "-" + Math.random().toString(36).slice(2, 5);
-      await db.ref("tournaments/" + tid).set({
-        title,
-        maxPlayers,
-        status: "open",
-        createdAt: Date.now(),
-        players: {
-          [self.pid]: { pid: self.pid, uid: self.uid, name: self.name, elo: self.elo }
-        }
-      });
-      ui.titleInput.value = "";
-      loadTournaments();
+      try {
+        await db.ref("tournaments/" + tid).set({
+          title,
+          maxPlayers,
+          timeControl,
+          status: "open",
+          createdAt: Date.now(),
+          players: {
+            [self.key]: { key: self.key, pid: self.pid, uid: self.uid, name: self.name, elo: self.elo }
+          }
+        });
+        ui.titleInput.value = "";
+        ui.statusEl.style.color = "#8cc865";
+        ui.statusEl.textContent = "Створено турнір (" + tcLabel(timeControl) + ").";
+        loadTournaments();
+      } catch (err) {
+        ui.statusEl.style.color = "#f87171";
+        ui.statusEl.textContent = "Помилка створення: " + (err && err.code ? err.code : "перевір правила tournaments");
+      }
     });
 
     ui.refreshBtn.addEventListener("click", loadTournaments);
@@ -6612,11 +6659,11 @@ const eloChange = isDraw ? 0 : (isWin ? 8 : -8);
     if (!ui) return;
 
     const ITEMS = [
-      { id: "first_win", title: "Перша перемога", desc: "Виграй 1 партію" },
-      { id: "five_games", title: "Активний гравець", desc: "Зіграй 5 партій" },
+      { id: "first_win", title: "Перша перемога", desc: "Виграй 1 онлайн-партію" },
+      { id: "five_games", title: "Активний гравець", desc: "Зіграй 5 онлайн-партій" },
       { id: "elo_550", title: "Рейтинг 550+", desc: "Досягни 550 Elo" },
       { id: "if_opening", title: "Франківська школа", desc: "Зіграй Ivano-Frankivsk Opening" },
-      { id: "puzzle_streak", title: "Тактик дня", desc: "Серія 3+ щоденних задач" },
+      { id: "puzzle_solve", title: "Тактик дня", desc: "Розв'яжи щоденну задачу" },
       { id: "custom_pfp", title: "Власний стиль", desc: "Завантаж свій аватар" }
     ];
 
@@ -6636,10 +6683,13 @@ const eloChange = isDraw ? 0 : (isWin ? 8 : -8);
           ? "pid:" + pid
           : normName
             ? "name:" + normName
-            : "signed_out";
+            : "guest";
       return {
+        uid,
+        pid,
+        normName,
         scopeId,
-        storageKey: "sf_ach_v4_" + scopeId,
+        storageKey: "sf_ach_v5_" + scopeId,
         displayName: rawName || "Гість"
       };
     }
@@ -6653,16 +6703,9 @@ const eloChange = isDraw ? 0 : (isWin ? 8 : -8);
       }
     }
 
-    function renderAchievements() {
+    async function computeAndRender() {
       const scope = playerScope();
       ui.ownerEl.textContent = "Досягнення · " + scope.displayName;
-
-      if (scope.scopeId === "signed_out") {
-        ui.countEl.textContent = "0/" + ITEMS.length;
-        ui.gridEl.innerHTML =
-          '<div style="grid-column:1/-1;color:#94a3b8;font-size:12px;">Увійди в акаунт, щоб зберігати досягнення окремо від інших гравців.</div>';
-        return;
-      }
 
       const unlocked = readBucket(scope.storageKey);
       let changed = false;
@@ -6682,6 +6725,47 @@ const eloChange = isDraw ? 0 : (isWin ? 8 : -8);
       const openingBanner = document.getElementById("sfOpeningBanner");
       if (openingBanner && openingBanner.textContent.includes("Ivano-Frankivsk")) {
         grant("if_opening");
+      }
+
+      if (typeof firebase !== "undefined" && firebase.apps.length) {
+        const db = firebase.database();
+        if (scope.uid) {
+          try {
+            const avSnap = await db.ref("avatars/" + scope.uid).once("value");
+            if (avSnap.exists() && avSnap.val()) grant("custom_pfp");
+          } catch (_) {}
+          try {
+            const uSnap = await db.ref("users/" + scope.uid + "/elo").once("value");
+            if (Number(uSnap.val()) >= 550) grant("elo_550");
+          } catch (_) {}
+        }
+
+        try {
+          const gSnap = await db.ref("games").limitToLast(60).once("value");
+          const allGames = Object.values(gSnap.val() || {});
+          let myGames = 0;
+          let myWins = 0;
+          allGames.forEach((g) => {
+            if (!g || g.status !== "finished") return;
+            const wName = String(g.whiteName || "").trim().toLowerCase();
+            const bName = String(g.blackName || "").trim().toLowerCase();
+            const asWhite =
+              (scope.uid && g.whiteUid === scope.uid) ||
+              (scope.pid && g.whiteId === scope.pid) ||
+              (scope.normName && wName === scope.normName);
+            const asBlack =
+              (scope.uid && g.blackUid === scope.uid) ||
+              (scope.pid && g.blackId === scope.pid) ||
+              (scope.normName && bName === scope.normName);
+            if (!asWhite && !asBlack) return;
+            myGames++;
+            if ((asWhite && g.result === "1-0") || (asBlack && g.result === "0-1")) {
+              myWins++;
+            }
+          });
+          if (myWins >= 1) grant("first_win");
+          if (myGames >= 5) grant("five_games");
+        } catch (_) {}
       }
 
       if (changed) {
@@ -6714,26 +6798,28 @@ const eloChange = isDraw ? 0 : (isWin ? 8 : -8);
       ui.btn.style.background = opening ? "#739552" : "#121b2b";
       ui.btn.style.color = opening ? "#0f172a" : "#eef1f5";
       if (opening) {
-        renderAchievements();
+        computeAndRender();
         ui.panel.scrollIntoView({ behavior: "smooth", block: "nearest" });
       }
     });
 
-    document.addEventListener("change", (e) => {
-      if (e.target && e.target.id === "sfPfpInput") {
-        const scope = playerScope();
-        if (scope.scopeId !== "signed_out") {
-          const unlocked = readBucket(scope.storageKey);
-          unlocked.custom_pfp = Date.now();
-          localStorage.setItem(scope.storageKey, JSON.stringify(unlocked));
-          if (ui.panel.style.display !== "none") renderAchievements();
-        }
+    document.addEventListener("click", (e) => {
+      if (e.target && e.target.id === "sfPuzzleCheck") {
+        setTimeout(() => {
+          const msg = document.getElementById("sfPuzzleMsg");
+          if (msg && msg.textContent.includes("Правильно")) {
+            const scope = playerScope();
+            const unlocked = readBucket(scope.storageKey);
+            unlocked.puzzle_solve = Date.now();
+            localStorage.setItem(scope.storageKey, JSON.stringify(unlocked));
+          }
+        }, 40);
       }
     });
 
     if (typeof firebase !== "undefined" && firebase.auth) {
       firebase.auth().onAuthStateChanged(() => {
-        if (ui.panel.style.display !== "none") renderAchievements();
+        if (ui.panel.style.display !== "none") computeAndRender();
       });
     }
   })();
