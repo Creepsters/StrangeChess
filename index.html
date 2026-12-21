@@ -6513,6 +6513,43 @@ const eloChange = isDraw ? 0 : (isWin ? 8 : -8);
     }
   })();
 </script>
+  <script>
+  (function () {
+    if (window.__sfMateNoLagReady) return;
+    window.__sfMateNoLagReady = true;
+
+    const origGen = window.genMoves;
+    let inMateFrame = false;
+
+    document.addEventListener(
+      "click",
+      () => {
+        if (typeof states === "undefined" || !Array.isArray(states) || typeof current === "undefined") {
+          return;
+        }
+        const st = states[Number(current)];
+        if (st && String(st.san || "").includes("#")) {
+          inMateFrame = true;
+          const explain = document.getElementById("sfMoveExplainBox");
+          if (explain) explain.style.display = "none";
+          setTimeout(() => {
+            inMateFrame = false;
+          }, 350);
+        }
+      },
+      true
+    );
+
+    if (typeof origGen === "function" && !origGen.__sfMateGuarded) {
+      const guarded = function (pos) {
+        if (inMateFrame) return [];
+        return origGen.apply(this, arguments);
+      };
+      guarded.__sfMateGuarded = true;
+      window.genMoves = guarded;
+    }
+  })();
+</script>
 
 </body>
 </html>
