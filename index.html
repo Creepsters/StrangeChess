@@ -6823,119 +6823,67 @@ const eloChange = isDraw ? 0 : (isWin ? 8 : -8);
       });
     }
   })();
-</script><script>
+</script>
+<script>
   (function () {
-    if (window.__sfUrlGameAutoJoin) return;
-    window.__sfUrlGameAutoJoin = true;
+    if (window.__sfSetLiveGameHookReady) return;
+    window.__sfSetLiveGameHookReady = true;
 
-    const gid = new URLSearchParams(location.search).get("game");
-    if (!gid) return;
+    document.addEventListener(
+      "click",
+      async (e) => {
+        const btn = e.target && e.target.closest ? e.target.closest("button") : null;
+        if (!btn || btn.textContent.trim() !== "До партії") return;
 
-    function openGameView(gameDoc) {
-      if (typeof liveGameData !== "undefined" && gameDoc) {
-        liveGameData = gameDoc;
-      }
-      ["sfEvalBar", "sfDepthBar", "sfHistoryBar", "sfMoveExplainBox"].forEach((id) => {
-        const el = document.getElementById(id);
-        if (el) el.style.display = "none";
-      });
-      const menu = document.getElementById("menuView");
-      if (menu) menu.hidden = true;
-      const profile = document.getElementById("profileView");
-      if (profile) profile.hidden = true;
-      const gameView = document.getElementById("gameView");
-      if (gameView) gameView.hidden = false;
-      const boardWrap = document.getElementById("boardWrap");
-      if (boardWrap) boardWrap.hidden = false;
-    }
+        const db =
+          typeof firebase !== "undefined" && firebase.apps && firebase.apps.length
+            ? firebase.database()
+            : null;
+        if (!db || typeof setLiveGame !== "function") return;
 
+        const myQid =
+          typeof currentQueuePlayerId === "function" ? String(currentQueuePlayerId()) : "";
+        const uid =
+          firebase.auth && firebase.auth().currentUser
+            ? String(firebase.auth().currentUser.uid)
+            : "";
 
-    function detectColor(g) {
-      const uid =
-        typeof firebase !== "undefined" && firebase.auth && firebase.auth().currentUser
-          ? String(firebase.auth().currentUser.uid)
-          : "";
-      const pid =
-        typeof queuePlayerId !== "undefined" && queuePlayerId
-          ? String(queuePlayerId)
-          : localStorage.getItem("sf_guest_pid") || "";
-      if ((uid && g.blackUid === uid) || (pid && g.blackId === pid)) return "b";
-      return "w";
-    }
-
-    const wait = setInterval(() => {
-      if (typeof firebase === "undefined" || !firebase.apps || !firebase.apps.length) return;
-      clearInterval(wait);
-
-      const ref = firebase.database().ref("games/" + gid);
-      ref.once("value").then((snap) => {
-        const g = snap.val();
-        if (!g) return;
-
-        if (typeof joinOnlineGame === "function") {
-          joinOnlineGame(gid);
-          openGameView();
-          return;
-        }
-
-        const myColor = detectColor(g);
-        openGameView();
-
-        if (typeof flipped !== "undefined") {
-          flipped = myColor === "b";
-        }
-        if (typeof game !== "undefined" && game) {
-          game.id = gid;
-          game.mode = "online";
-          game.playerColor = myColor;
-          game.finished = g.status === "finished";
-        }
-        if (typeof liveGameRef !== "undefined") {
-          liveGameRef = ref;
-        }
-        if (typeof liveGameData !== "undefined") {
-          liveGameData = g;
-        }
-
-        ref.on("value", (liveSnap) => {
-          const cur = liveSnap.val();
-          if (!cur) return;
-          if (typeof liveGameData !== "undefined") liveGameData = cur;
-          if (typeof game !== "undefined" && game) {
-            game.finished = cur.status === "finished";
+        const snap = await db.ref("tournaments").limitToLast(15).once("value");
+        const all = Object.values(snap.val() || {});
+        let matchedGid = "";
+        for (const t of all) {
+          if (!t || !t.pairings) continue;
+          const pairings = t.pairings;
+          if (uid && pairings[uid]) {
+            matchedGid = pairings[uid];
+            break;
           }
-          if (typeof startPos === "function" && typeof findSanMove === "function" && typeof makeMove === "function") {
-            const tokens = String(cur.pgn || "")
-              .replace(/\{[^}]*\}/g, " ")
-              .trim()
-              .split(/\s+/)
-              .filter((t) => t && !/^\d+\.+$/.test(t) && !/^(1-0|0-1|1\/2-1\/2|\*)$/.test(t));
-            let pos = startPos();
-            const list = [{ pos, b: pos.b, turn: pos.turn, from: null, to: null, san: "Старт", badge: null }];
-            for (const san of tokens) {
-              const mv = findSanMove(pos, san);
-              if (!mv) break;
-              pos = makeMove(pos, mv);
-              list.push({
-                pos,
-                b: pos.b,
-                turn: pos.turn,
-                from: typeof FILES !== "undefined" ? FILES[mv.c1] + (mv.r1 + 1) : null,
-                to: typeof FILES !== "undefined" ? FILES[mv.c2] + (mv.r2 + 1) : null,
-                san,
-                badge: null
-              });
-            }
-            if (typeof states !== "undefined") states = list;
-            if (typeof current !== "undefined") current = list.length - 1;
+          if (myQid && pairings[myQid]) {
+            matchedGid = pairings[myQid];
+            break;
           }
-          if (typeof renderMoves === "function") renderMoves();
-          if (typeof renderBoard === "function") renderBoard();
-        });
-      });
-    }, 200);
+        }
+        if (!matchedGid) return;
+
+        e.preventDefault();
+        e.stopImmediatePropagation();
+
+        const gRef = db.ref("games/" + matchedGid);
+        const gSnap = await gRef.once("value");
+        const g = gSnap.val();
+        if (g && myQid) {
+          const amWhite =
+            (uid && g.whiteUid === uid) || g.whiteId === uid || g.whiteId === myQid;
+          await gRef.update(amWhite ? { whiteId: myQid } : { blackId: myQid });
+        }
+
+        const playTab = document.getElementById("playTab");
+        if (playTab) playTab.click();
+        setLiveGame(matchedGid);
+      },
+      true
+    );
   })();
 </script>
-
 </body>
 </html>
