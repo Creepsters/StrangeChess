@@ -6550,6 +6550,660 @@ const eloChange = isDraw ? 0 : (isWin ? 8 : -8);
     }
   })();
 </script>
+<script>
+  (function () {
+    if (window.__sfDeepLineReady) return;
+    window.__sfDeepLineReady = true;
+
+    const VAL = { p: 100, n: 320, b: 330, r: 500, q: 900, k: 0 };
+    const lineCache = new Map();
+    let activeToken = 0;
+    let debounceId = null;
+
+    const panel = document.createElement("div");
+    panel.id = "sfDeepLineBox";
+    panel.style.cssText =
+      "display:none;width:min(92vw,512px);margin:4px auto;padding:7px 10px;border-radius:8px;" +
+      "background:#0d1420;border:1px solid #2b3a55;color:#cbd5e1;" +
+      "font-size:12px;line-height:1.45;box-sizing:border-box;";
+
+    const stack = document.getElementById("sfCompactTopStack");
+    const boardEl = document.getElementById("board");
+    if (stack) {
+      stack.appendChild(panel);
+    } else if (boardEl && boardEl.parentElement) {
+      boardEl.insertAdjacentElement("afterend", panel);
+    } else {
+      document.body.appendChild(panel);
+    }
+
+    function staticScore(board) {
+      let s = 0;
+      for (let r = 0; r < 8; r++) {
+        for (let c = 0; c < 8; c++) {
+          const pc = board[r] && board[r][c];
+          if (!pc) continue;
+          const v = VAL[pc[1]] || 0;
+          s += pc[0] === "w" ? v : -v;
+        }
+      }
+      return s;
+    }
+
+    function sanOf(pos, mv) {
+      if (typeof moveToSan === "function") {
+        try {
+          return moveToSan(pos, mv);
+        } catch (_) {}
+      }
+      return "abcdefgh"[mv.c1] + (mv.r1 + 1) + "abcdefgh"[mv.c2] + (mv.r2 + 1);
+    }
+
+    // Відбирає лише тактичні кандидати (взяття, шахи, перетворення + перші спокійні ходи)
+    function pickCandidates(pos, limit) {
+      const legal = genMoves(pos);
+      if (legal.length <= limit) return legal;
+      const scored = legal.map((mv) => {
+        const cap = pos.b[mv.r2] && pos.b[mv.r2][mv.c2];
+        const next = makeMove(pos, mv);
+        const chk = typeof inCheck === "function" && inCheck(next.b, next.turn);
+        let priority = 0;
+        if (cap) priority += 200 + (VAL[cap[1]] || 0);
+        if (chk) priority += 180;
+        if (mv.promo) priority += 400;
+        return { mv, priority };
+      });
+      scored.sort((a, b) => b.priority - a.priority);
+      return scored.slice(0, limit).map((x) => x.mv);
+    }
+
+    // Мінімакс із відсіканням альфа-бета та поверненням головної лінії (PV)
+    function pvSearch(pos, pliesLeft, alpha, beta, deadline) {
+      const legal = genMoves(pos);
+      if (legal.length === 0) {
+        const mated = typeof inCheck === "function" && inCheck(pos.b, pos.turn);
+        if (mated) {
+          return { score: pos.turn === "w" ? -29000 - pliesLeft : 29000 + pliesLeft, line: [] };
+        }
+        return { score: 0, line: [] };
+      }
+      if (pliesLeft <= 0 || performance.now() > deadline) {
+        return { score: staticScore(pos.b), line: [] };
+      }
+
+      const maximizing = pos.turn === "w";
+      const width = pliesLeft >= 3 ? 7 : pliesLeft === 2 ? 6 : 5;
+      const cands = pickCandidates(pos, width);
+      let best = { score: maximizing ? -99999 : 99999, line: [] };
+
+      for (let i = 0; i < cands.length; i++) {
+        const mv = cands[i];
+        const san = sanOf(pos, mv);
+        const next = makeMove(pos, mv);
+        const child = pvSearch(next, pliesLeft - 1, alpha, beta, deadline);
+
+        if (maximizing) {
+          if (child.score > best.score) {
+            best = { score: child.score, line: [san].concat(child.line) };
+          }
+          if (best.score > alpha) alpha = best.score;
+        } else {
+          if (child.score < best.score) {
+            best = { score: child.score, line: [san].concat(child.line) };
+          }
+          if (best.score < beta) beta = best.score;
+        }
+        if (beta <= alpha) break;
+      }
+      return best;
+    }
+
+    function isInAnalyzer() {
+      const liveOnline =
+        typeof liveGameData !== "undefined" && liveGameData && liveGameData.status === "active";
+      const liveBot =
+        typeof game !== "undefined" && game && game.mode === "bot" && !game.finished;
+      if (liveOnline || liveBot) return false;
+      if (window.sfEvalBridge && typeof window.sfEvalBridge.isAnalysisVisible === "function") {
+        return window.sfEvalBridge.isAnalysisVisible();
+      }
+      return true;
+    }
+
+    function scheduleLine() {
+      if (
+        !isInAnalyzer() ||
+        typeof states === "undefined" ||
+        !Array.isArray(states) ||
+        typeof current === "undefined" ||
+        typeof genMoves !== "function" ||
+        typeof makeMove !== "function"
+      ) {
+        panel.style.display = "none";
+        return;
+      }
+
+      const idx = Number(current);
+      const st = states[idx];
+      const pos =
+        st &&
+        (st.pos ||
+          (st.b
+            ? {
+                b: st.b,
+                turn: st.turn || (idx % 2 === 0 ? "w" : "b"),
+                castling: st.castling || { K: true, Q: true, k: true, q: true },
+                ep: st.ep || null
+              }
+            : null));
+      if (!pos || !pos.b) {
+        panel.style.display = "none";
+        return;
+      }
+
+      const key =
+        (typeof positionKey === "function" ? positionKey(pos) : JSON.stringify(pos.b)) +
+        "|" +
+        pos.turn +
+        "|pv4";
+
+      if (lineCache.has(key)) {
+        const cached = lineCache.get(key);
+        panel.style.display = "block";
+        panel.textContent = cached;
+        return;
+      }
+
+      const token = ++activeToken;
+      clearTimeout(debounceId);
+      debounceId = setTimeout(() => {
+        if (token !== activeToken || !isInAnalyzer()) return;
+        const res = pvSearch(pos, 4, -99999, 99999, performance.now() + 24);
+        if (!res.line.length) {
+          panel.style.display = "none";
+          return;
+        }
+        const evalTxt =
+          Math.abs(res.score) >= 28000
+            ? res.score > 0
+              ? "+M"
+              : "-M"
+            : (res.score > 0 ? "+" : "") + (res.score / 100).toFixed(1);
+        const text = "Продовження (4 півходи, " + evalTxt + "): " + res.line.join(" → ");
+        lineCache.set(key, text);
+        if (token !== activeToken) return;
+        panel.style.display = "block";
+        panel.textContent = text;
+      }, 140);
+    }
+
+    document.addEventListener("click", () => setTimeout(scheduleLine, 55));
+    document.addEventListener("keyup", () => setTimeout(scheduleLine, 55));
+    setTimeout(scheduleLine, 400);
+  })();
+</script>
+<script>
+  (function () {
+    if (window.__sfCircleBadgesReady) return;
+    window.__sfCircleBadgesReady = true;
+
+    const BADGE_DEFS = {
+      "?x?": {
+        bg: "#dc143c",
+        fg: "#ffffff",
+        title: "Stupid miss",
+        desc: "You missed mate in 1."
+      },
+      "!!!": {
+        bg: "#7e22ce",
+        fg: "#ffffff",
+        title: "Excellent",
+        desc: "You found the only move or a beautiful sacrifice."
+      },
+      "!?": {
+        bg: "#8b5cf6",
+        fg: "#ffffff",
+        title: "Interesting",
+        desc: "An interesting move."
+      }
+    };
+
+    const VAL = { p: 100, n: 320, b: 330, r: 500, q: 900, k: 0 };
+    const boardEl = document.getElementById("board");
+    if (!boardEl) return;
+    if (getComputedStyle(boardEl).position === "static") {
+      boardEl.style.position = "relative";
+    }
+
+    const dot = document.createElement("div");
+    dot.id = "sfMoveCircleBadge";
+    dot.style.cssText =
+      "display:none;position:absolute;z-index:28;width:26px;height:26px;border-radius:50%;" +
+      "align-items:center;justify-content:center;font-size:10px;font-weight:900;" +
+      "letter-spacing:-0.4px;pointer-events:none;border:2px solid #0d1420;" +
+      "box-shadow:0 2px 6px rgba(0,0,0,0.45);transform:translate(22%,-22%);";
+    boardEl.appendChild(dot);
+
+    const caption = document.createElement("div");
+    caption.id = "sfMoveCircleCaption";
+    caption.style.cssText =
+      "display:none;width:min(92vw,512px);margin:4px auto;padding:6px 10px;border-radius:8px;" +
+      "background:#0d1420;border:1px solid #2b3a55;color:#eef1f5;font-size:12px;" +
+      "align-items:center;gap:8px;box-sizing:border-box;";
+
+    const stack = document.getElementById("sfCompactTopStack");
+    if (stack) {
+      stack.appendChild(caption);
+    } else if (boardEl.parentElement) {
+      boardEl.insertAdjacentElement("afterend", caption);
+    }
+
+    function materialFor(board, side) {
+      let sum = 0;
+      for (let r = 0; r < 8; r++) {
+        for (let c = 0; c < 8; c++) {
+          const pc = board[r] && board[r][c];
+          if (!pc) continue;
+          sum += (pc[0] === side ? 1 : -1) * (VAL[pc[1]] || 0);
+        }
+      }
+      return sum;
+    }
+
+    function hasMateInOne(pos) {
+      if (typeof genMoves !== "function" || typeof makeMove !== "function" || typeof inCheck !== "function") {
+        return false;
+      }
+      const moves = genMoves(pos);
+      for (let i = 0; i < moves.length; i++) {
+        const next = makeMove(pos, moves[i]);
+        if (inCheck(next.b, next.turn) && genMoves(next).length === 0) {
+          return true;
+        }
+      }
+      return false;
+    }
+
+    function isOnlyNonLosingMove(prevPos, playedSan, mover) {
+      if (typeof genMoves !== "function" || typeof makeMove !== "function") return false;
+      const legal = genMoves(prevPos);
+      if (legal.length < 2) return false;
+      let safeCount = 0;
+      let playedSafe = false;
+
+      for (let i = 0; i < legal.length; i++) {
+        const mv = legal[i];
+        const next = makeMove(prevPos, mv);
+        const oppMate = hasMateInOne(next);
+        const san =
+          typeof moveToSan === "function"
+            ? moveToSan(prevPos, mv)
+            : "abcdefgh"[mv.c1] + (mv.r1 + 1) + "abcdefgh"[mv.c2] + (mv.r2 + 1);
+        if (!oppMate) {
+          safeCount++;
+          if (san === playedSan) playedSafe = true;
+        }
+      }
+      return playedSafe && safeCount === 1;
+    }
+
+    function detectSymbol(prevPos, curPos, curSt) {
+      const preset = String(curSt.badge || "").trim();
+      if (BADGE_DEFS[preset]) return preset;
+      if (preset === "&" || preset === "~") return null;
+      if (
+        typeof genMoves !== "function" ||
+        typeof makeMove !== "function" ||
+        typeof inCheck !== "function"
+      ) {
+        return null;
+      }
+
+      const mover = prevPos.turn;
+      const san = String(curSt.san || "");
+      const alreadyMate = inCheck(curPos.b, curPos.turn) && genMoves(curPos).length === 0;
+
+      // ?x? — Missed mate in 1 when a mate in 1 existed before this move
+      if (!alreadyMate && hasMateInOne(prevPos)) {
+        return "?x?";
+      }
+
+      // !!! — Only move escaping mate in 1, or a check/double-attack sacrifice
+      if (isOnlyNonLosingMove(prevPos, san, mover)) {
+        return "!!!";
+      }
+
+      const matAfter = materialFor(curPos.b, mover);
+      const replies = genMoves(curPos);
+      let biggestDrop = 0;
+      let capReply = null;
+      for (let i = 0; i < replies.length; i++) {
+        const afterCap = makeMove(curPos, replies[i]);
+        const drop = matAfter - materialFor(afterCap.b, mover);
+        if (drop > biggestDrop) {
+          biggestDrop = drop;
+          capReply = afterCap;
+        }
+      }
+
+      if (biggestDrop >= 250 && capReply) {
+        const checks = genMoves(capReply).filter((m) => {
+          const nx = makeMove(capReply, m);
+          return inCheck(nx.b, nx.turn);
+        });
+        for (let i = 0; i < checks.length; i++) {
+          const afterChk = makeMove(capReply, checks[i]);
+          const targets = genMoves(afterChk);
+          for (let j = 0; j < targets.length; j++) {
+            const pc = afterChk.b[targets[j].r2] && afterChk.b[targets[j].r2][targets[j].c2];
+            if (pc && pc[0] !== mover && (VAL[pc[1]] || 0) > biggestDrop) {
+              return "!!!";
+            }
+          }
+        }
+        if (san.includes("+")) return "!?";
+      }
+
+      return null;
+    }
+
+    function placeCircleOnSquare(toSq, def, symbol) {
+      if (!toSq || toSq.length < 2) {
+        dot.style.display = "none";
+        return;
+      }
+      const c = "abcdefgh".indexOf(toSq[0]);
+      const r = Number(toSq[1]) - 1;
+      if (c < 0 || r < 0) {
+        dot.style.display = "none";
+        return;
+      }
+      const isFlipped = typeof flipped !== "undefined" && Boolean(flipped);
+      const vx = isFlipped ? 7 - c : c;
+      const vy = isFlipped ? r : 7 - r;
+
+      dot.textContent = symbol;
+      dot.style.background = def.bg;
+      dot.style.color = def.fg;
+      dot.style.left = (vx + 1) * 12.5 + "%";
+      dot.style.top = vy * 12.5 + "%";
+      dot.style.marginLeft = "-26px";
+      dot.style.display = "flex";
+    }
+
+    function refreshCircleBadge() {
+      const liveOnline =
+        typeof liveGameData !== "undefined" && liveGameData && liveGameData.status === "active";
+      const liveBot =
+        typeof game !== "undefined" && game && game.mode === "bot" && !game.finished;
+      if (
+        liveOnline ||
+        liveBot ||
+        typeof states === "undefined" ||
+        !Array.isArray(states) ||
+        typeof current === "undefined"
+      ) {
+        dot.style.display = "none";
+        caption.style.display = "none";
+        return;
+      }
+
+      const idx = Number(current);
+      if (idx <= 0 || idx >= states.length) {
+        dot.style.display = "none";
+        caption.style.display = "none";
+        return;
+      }
+
+      const prevSt = states[idx - 1];
+      const curSt = states[idx];
+      const prevPos =
+        prevSt && (prevSt.pos || (prevSt.b ? { b: prevSt.b, turn: idx % 2 === 1 ? "w" : "b" } : null));
+      const curPos =
+        curSt && (curSt.pos || (curSt.b ? { b: curSt.b, turn: idx % 2 === 1 ? "b" : "w" } : null));
+      if (!prevPos || !curPos) {
+        dot.style.display = "none";
+        caption.style.display = "none";
+        return;
+      }
+
+      const symbol = detectSymbol(prevPos, curPos, curSt);
+      if (!symbol) {
+        dot.style.display = "none";
+        caption.style.display = "none";
+        return;
+      }
+
+      const def = BADGE_DEFS[symbol];
+      placeCircleOnSquare(curSt.to, def, symbol);
+
+      caption.innerHTML = "";
+      const miniDot = document.createElement("span");
+      miniDot.textContent = symbol;
+      miniDot.style.cssText =
+        "display:inline-flex;align-items:center;justify-content:center;width:24px;height:24px;" +
+        "border-radius:50%;flex-shrink:0;font-size:10px;font-weight:900;background:" +
+        def.bg +
+        ";color:" +
+        def.fg +
+        ";";
+      const textWrap = document.createElement("span");
+      textWrap.textContent = symbol + " - " + def.title + ". " + def.desc;
+      caption.appendChild(miniDot);
+      caption.appendChild(textWrap);
+      caption.style.display = "flex";
+    }
+
+    document.addEventListener("click", () => setTimeout(refreshCircleBadge, 50));
+    document.addEventListener("keyup", () => setTimeout(refreshCircleBadge, 50));
+    setTimeout(refreshCircleBadge, 350);
+  })();
+</script>
+<script>
+  (function () {
+    if (window.__sfBotRosterReady) return;
+    window.__sfBotRosterReady = true;
+
+    const CATEGORIES = [
+      {
+        id: "newbie",
+        title: "Для новачків",
+        color: "#f97316",
+        bots: [
+          { name: "Martin", elo: 250, style: "random", book: [] },
+          { name: "Тарас", elo: 300, style: "random", book: ["e4"] },
+          { name: "Оля", elo: 350, style: "passive", book: ["d4"] },
+          { name: "Макс", elo: 380, style: "random", book: ["e4", "e5"] },
+          { name: "Іра", elo: 400, style: "aggressive", book: ["e4", "e5", "Qh5"] }
+        ]
+      },
+      {
+        id: "beginner",
+        title: "Початківець",
+        color: "#eab308",
+        bots: [
+          { name: "Zach", elo: 450, style: "aggressive", book: ["e4", "e5", "Bc4"] },
+          { name: "Софія", elo: 500, style: "solid", book: ["d4", "d5", "e3"] },
+          { name: "Юра", elo: 550, style: "aggressive", book: ["e4", "c5"] },
+          { name: "Настя", elo: 600, style: "solid", book: ["d4", "d5", "Bf4"] },
+          { name: "Артем", elo: 650, style: "tactical", book: ["e4", "e5", "Nf3", "Nc6"] }
+        ]
+      },
+      {
+        id: "intermediate",
+        title: "Середній рівень",
+        color: "#84cc16",
+        bots: [
+          { name: "Maria", elo: 850, style: "solid", book: ["d4", "d5", "e3", "Nf6", "Nf3", "Nbd2", "c4"] },
+          { name: "Остап", elo: 950, style: "tactical", book: ["e4", "c5", "Nf3", "d6"] },
+          { name: "Роман", elo: 1050, style: "aggressive", book: ["e4", "e5", "Nf3", "Nc6", "Bc4", "Bc5"] },
+          { name: "Віка", elo: 1150, style: "solid", book: ["d4", "d5", "c4", "e6"] },
+          { name: "Назар", elo: 1250, style: "tactical", book: ["e4", "c6", "d4", "d5"] }
+        ]
+      },
+      {
+        id: "advanced",
+        title: "Розширений",
+        color: "#38bdf8",
+        bots: [
+          { name: "Swen", elo: 1400, style: "tactical", book: ["e4", "c5", "Nf3", "d6", "d4", "cxd4", "Nxd4"] },
+          { name: "Марко", elo: 1500, style: "solid", book: ["d4", "Nf6", "c4", "e6", "Nc3", "Bb4"] },
+          { name: "Денис", elo: 1600, style: "aggressive", book: ["e4", "e5", "Nf3", "Nc6", "Bb5", "a6"] },
+          { name: "Ліза", elo: 1700, style: "solid", book: ["c4", "e5", "Nc3", "Nf6"] }
+        ]
+      },
+      {
+        id: "master",
+        title: "Майстер",
+        color: "#c084fc",
+        bots: [
+          { name: "Гросмейстер Франко", elo: 1900, style: "solid", book: ["d4", "d5", "e3", "Nf6", "Nf3", "e6", "Nbd2", "c5", "c4"] },
+          { name: "Маестро Карпат", elo: 2100, style: "tactical", book: ["e4", "c5", "Nf3", "d6", "d4", "cxd4", "Nxd4", "Nf6", "Nc3", "a6"] },
+          { name: "StrangeFish Prime", elo: 2300, style: "tactical", book: ["d4", "d5", "c4", "c6", "Nf3", "Nf6", "Nc3", "e6"] }
+        ]
+      },
+      {
+        id: "adaptive",
+        title: "Адаптивні",
+        color: "#2dd4bf",
+        bots: [
+          { name: "Дзеркало", elo: 0, style: "adaptive", book: ["d4", "d5", "e3"] },
+          { name: "Тренер", elo: 0, style: "adaptive", book: ["e4", "e5", "Nf3"] },
+          { name: "Спаринг", elo: 0, style: "adaptive", book: ["c4", "e5"] }
+        ]
+      }
+    ];
+
+    function makeAvatarDataUri(letter, bg) {
+      const ns = "http://" + "www." + "w3" + ".org" + "/2000/" + "svg";
+      const svg =
+        '<svg xmlns="' + ns + '" viewBox="0 0 48 48">' +
+        '<rect width="48" height="48" rx="10" fill="' + bg + '"/>' +
+        '<circle cx="24" cy="19" r="9" fill="#fde68a"/>' +
+        '<path d="M9 44c2-9 28-9 30 0" fill="#1e293b"/>' +
+        '<text x="24" y="23" text-anchor="middle" font-size="11" font-family="sans-serif" ' +
+        'font-weight="900" fill="#0f172a">' + letter + "</text></svg>";
+      return "data:image/svg+xml;utf8," + encodeURIComponent(svg);
+    }
+
+    const panel = document.createElement("div");
+    panel.id = "sfBotCategories";
+    panel.style.cssText =
+      "width:min(92vw,512px);margin:8px auto;display:flex;flex-direction:column;gap:6px;color:#eef1f5;";
+
+    const header = document.createElement("div");
+    header.style.cssText =
+      "display:flex;justify-content:space-between;align-items:center;font-size:13px;padding:2px 4px;";
+    header.innerHTML =
+      '<strong style="color:#8cc865;">Боти за категоріями</strong>' +
+      '<span id="sfActiveBotBadge" style="font-size:11px;color:#94a3b8;">Обрано: стандарт</span>';
+    panel.appendChild(header);
+
+    const activeBadge = header.querySelector("#sfActiveBotBadge");
+
+    CATEGORIES.forEach((cat) => {
+      const wrap = document.createElement("div");
+      wrap.style.cssText =
+        "border-radius:10px;background:#1a2b1e;border:1px solid #2b4430;overflow:hidden;";
+
+      const rowBtn = document.createElement("button");
+      rowBtn.type = "button";
+      rowBtn.style.cssText =
+        "width:100%;display:flex;align-items:center;gap:12px;padding:9px 12px;border:none;" +
+        "background:transparent;color:#eef1f5;cursor:pointer;text-align:left;";
+
+      const img = document.createElement("img");
+      img.src = makeAvatarDataUri(cat.title.charAt(0), cat.color);
+      img.alt = cat.title;
+      img.style.cssText = "width:38px;height:38px;border-radius:8px;flex-shrink:0;";
+
+      const title = document.createElement("span");
+      title.textContent = cat.title;
+      title.style.cssText = "font-size:15px;font-weight:800;";
+
+      const count = document.createElement("span");
+      count.textContent = cat.bots.length + " боти";
+      count.style.cssText = "margin-left:auto;font-size:12px;color:#cbd5e1;font-weight:700;";
+
+      rowBtn.appendChild(img);
+      rowBtn.appendChild(title);
+      rowBtn.appendChild(count);
+
+      const drawer = document.createElement("div");
+      drawer.style.cssText =
+        "display:none;flex-direction:column;gap:5px;padding:0 10px 10px 10px;";
+
+      cat.bots.forEach((bot) => {
+        const pick = document.createElement("button");
+        pick.type = "button";
+        const shownElo =
+          bot.style === "adaptive"
+            ? (typeof currentFriendsElo === "function" ? Number(currentFriendsElo()) || 500 : 500) + " (Адапт.)"
+            : bot.elo + " Elo";
+        pick.style.cssText =
+          "display:flex;align-items:center;gap:8px;padding:7px 10px;border-radius:7px;" +
+          "background:#0d1420;border:1px solid #2b3a55;color:#eef1f5;cursor:pointer;font-size:12px;";
+        pick.innerHTML =
+          '<span style="font-weight:800;">' + bot.name + "</span>" +
+          '<span style="color:#94a3b8;font-size:11px;">' + bot.style + "</span>" +
+          '<span style="margin-left:auto;color:#8cc865;font-weight:800;">' + shownElo + "</span>";
+
+        pick.addEventListener("click", () => {
+          const resolvedElo =
+            bot.style === "adaptive"
+              ? typeof currentFriendsElo === "function"
+                ? Number(currentFriendsElo()) || 500
+                : 500
+              : bot.elo;
+          window.sfSelectedBot = {
+            name: bot.name,
+            elo: resolvedElo,
+            style: bot.style,
+            book: bot.book
+          };
+          activeBadge.textContent = "Обрано: " + bot.name + " (" + resolvedElo + ")";
+          if (typeof game !== "undefined" && game) {
+            game.mode = "bot";
+            game.botName = bot.name;
+            game.botElo = resolvedElo;
+            game.botStyle = bot.style;
+          }
+          const botEloInput = document.getElementById("botElo");
+          if (botEloInput) {
+            botEloInput.value = String(resolvedElo);
+            botEloInput.dispatchEvent(new Event("input", { bubbles: true }));
+            botEloInput.dispatchEvent(new Event("change", { bubbles: true }));
+          }
+          const startBotBtn = Array.from(document.querySelectorAll("button")).find((b) =>
+            /проти бота|vs bot|strangefish/i.test(b.textContent || "")
+          );
+          if (startBotBtn) startBotBtn.click();
+        });
+        drawer.appendChild(pick);
+      });
+
+      rowBtn.addEventListener("click", () => {
+        const open = drawer.style.display === "none";
+        panel.querySelectorAll("[data-sf-bot-drawer]").forEach((d) => {
+          d.style.display = "none";
+        });
+        drawer.style.display = open ? "flex" : "none";
+      });
+      drawer.dataset.sfBotDrawer = "1";
+
+      wrap.appendChild(rowBtn);
+      wrap.appendChild(drawer);
+      panel.appendChild(wrap);
+    });
+
+    const anchor = document.getElementById("board");
+    if (anchor && anchor.parentElement && anchor.parentElement.parentElement) {
+      anchor.parentElement.parentElement.appendChild(panel);
+    } else {
+      document.body.appendChild(panel);
+    }
+  })();
+</script>
 
 </body>
 </html>
