@@ -6885,5 +6885,89 @@ const eloChange = isDraw ? 0 : (isWin ? 8 : -8);
     );
   })();
 </script>
+  <script>
+  (function () {
+    if (window.__sfOpenGameParamReady) return;
+    window.__sfOpenGameParamReady = true;
+
+    async function launchRealGame(gid) {
+      if (!gid || typeof setLiveGame !== "function") return false;
+      const db =
+        typeof firebase !== "undefined" && firebase.apps && firebase.apps.length
+          ? firebase.database()
+          : null;
+      if (!db) return false;
+
+      const myQid =
+        typeof currentQueuePlayerId === "function" ? String(currentQueuePlayerId()) : "";
+      const uid =
+        firebase.auth && firebase.auth().currentUser
+          ? String(firebase.auth().currentUser.uid)
+          : "";
+
+      const gRef = db.ref("games/" + gid);
+      const snap = await gRef.once("value");
+      const g = snap.val();
+      if (!g) return false;
+
+      if (myQid) {
+        const amWhite =
+          (uid && g.whiteUid === uid) || g.whiteId === uid || g.whiteId === myQid;
+        await gRef.update(amWhite ? { whiteId: myQid } : { blackId: myQid });
+      }
+
+      const playTab = document.getElementById("playTab");
+      if (playTab) playTab.click();
+      setLiveGame(gid);
+      return true;
+    }
+
+    const urlGid = new URLSearchParams(location.search).get("game");
+    if (urlGid) {
+      const timer = setInterval(async () => {
+        if (typeof setLiveGame !== "function") return;
+        if (typeof firebase === "undefined" || !firebase.apps || !firebase.apps.length) return;
+        clearInterval(timer);
+        await launchRealGame(urlGid);
+      }, 150);
+    }
+
+    document.addEventListener(
+      "click",
+      async (e) => {
+        const btn = e.target && e.target.closest ? e.target.closest("button") : null;
+        if (!btn || btn.textContent.trim() !== "До партії") return;
+        e.preventDefault();
+        e.stopImmediatePropagation();
+
+        const db =
+          typeof firebase !== "undefined" && firebase.apps && firebase.apps.length
+            ? firebase.database()
+            : null;
+        if (!db) return;
+
+        const myQid =
+          typeof currentQueuePlayerId === "function" ? String(currentQueuePlayerId()) : "";
+        const uid =
+          firebase.auth && firebase.auth().currentUser
+            ? String(firebase.auth().currentUser.uid)
+            : "";
+
+        const snap = await db.ref("tournaments").limitToLast(15).once("value");
+        const all = Object.values(snap.val() || {});
+        for (const t of all) {
+          if (!t || !t.pairings) continue;
+          const gid = (uid && t.pairings[uid]) || (myQid && t.pairings[myQid]) || "";
+          if (gid) {
+            await launchRealGame(gid);
+            return;
+          }
+        }
+      },
+      true
+    );
+  })();
+</script>
+
 </body>
 </html>
