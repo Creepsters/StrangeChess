@@ -6831,7 +6831,14 @@ const eloChange = isDraw ? 0 : (isWin ? 8 : -8);
     const gid = new URLSearchParams(location.search).get("game");
     if (!gid) return;
 
-    function openGameView() {
+    function openGameView(gameDoc) {
+      if (typeof liveGameData !== "undefined" && gameDoc) {
+        liveGameData = gameDoc;
+      }
+      ["sfEvalBar", "sfDepthBar", "sfHistoryBar", "sfMoveExplainBox"].forEach((id) => {
+        const el = document.getElementById(id);
+        if (el) el.style.display = "none";
+      });
       const menu = document.getElementById("menuView");
       if (menu) menu.hidden = true;
       const profile = document.getElementById("profileView");
@@ -6840,9 +6847,8 @@ const eloChange = isDraw ? 0 : (isWin ? 8 : -8);
       if (gameView) gameView.hidden = false;
       const boardWrap = document.getElementById("boardWrap");
       if (boardWrap) boardWrap.hidden = false;
-      const playTab = document.getElementById("playTab");
-      if (playTab) playTab.click();
     }
+
 
     function detectColor(g) {
       const uid =
